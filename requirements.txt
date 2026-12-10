@@ -1,0 +1,2 @@
+-r requirements/base.txt
+flower>=2.0.1
