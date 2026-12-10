@@ -7,7 +7,7 @@ name = "rupaari-backend"
 version = "1.0.0"
 description = "RUPAARI - South Indian Silk Sarees E-Commerce Backend (Rediscover Yourself)"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<4.0"
 authors = [
     { name = "RUPAARI Engineering", email = "tech@rupaari.com" }
 ]
