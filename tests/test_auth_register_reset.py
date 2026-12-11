@@ -23,7 +23,13 @@ def test_register_sets_name_password_and_signs_in():
     otp = _otp(client)
     r = client.post(
         "/api/v1/auth/register",
-        {"phone": PHONE, "otp": otp, "full_name": "Meera Rao", "password": "silk-saree-1", "email": "Meera@Example.com"},
+        {
+            "phone": PHONE,
+            "otp": otp,
+            "full_name": "Meera Rao",
+            "password": "silk-saree-1",
+            "email": "Meera@Example.com",
+        },
         format="json",
     )
     assert r.status_code == status.HTTP_201_CREATED
@@ -33,7 +39,9 @@ def test_register_sets_name_password_and_signs_in():
     assert User.objects.get(phone=PHONE).check_password("silk-saree-1")
 
     # the new password works for a normal login
-    login = APIClient().post("/api/v1/auth/login", {"phone": PHONE, "password": "silk-saree-1"}, format="json")
+    login = APIClient().post(
+        "/api/v1/auth/login", {"phone": PHONE, "password": "silk-saree-1"}, format="json"
+    )
     assert login.status_code == status.HTTP_200_OK
 
 
@@ -42,17 +50,29 @@ def test_register_refuses_wrong_otp_and_existing_account():
     client = APIClient()
     otp = _otp(client)
     bad = "000000" if otp != "000000" else "111111"
-    r = client.post("/api/v1/auth/register", {"phone": PHONE, "otp": bad, "full_name": "Meera Rao", "password": "silk-saree-1"}, format="json")
+    r = client.post(
+        "/api/v1/auth/register",
+        {"phone": PHONE, "otp": bad, "full_name": "Meera Rao", "password": "silk-saree-1"},
+        format="json",
+    )
     assert r.status_code == status.HTTP_400_BAD_REQUEST
     assert not User.objects.filter(phone=PHONE).exists()
 
     otp = _otp(client)
-    ok = client.post("/api/v1/auth/register", {"phone": PHONE, "otp": otp, "full_name": "Meera Rao", "password": "silk-saree-1"}, format="json")
+    ok = client.post(
+        "/api/v1/auth/register",
+        {"phone": PHONE, "otp": otp, "full_name": "Meera Rao", "password": "silk-saree-1"},
+        format="json",
+    )
     assert ok.status_code == status.HTTP_201_CREATED
 
     # a second registration for the same number must not overwrite the account
     otp = _otp(client)
-    again = client.post("/api/v1/auth/register", {"phone": PHONE, "otp": otp, "full_name": "Someone Else", "password": "another-pass-9"}, format="json")
+    again = client.post(
+        "/api/v1/auth/register",
+        {"phone": PHONE, "otp": otp, "full_name": "Someone Else", "password": "another-pass-9"},
+        format="json",
+    )
     assert again.status_code == status.HTTP_400_BAD_REQUEST
     assert User.objects.get(phone=PHONE).full_name == "Meera Rao"
 
@@ -61,7 +81,11 @@ def test_register_refuses_wrong_otp_and_existing_account():
 def test_register_rejects_short_password():
     client = APIClient()
     otp = _otp(client)
-    r = client.post("/api/v1/auth/register", {"phone": PHONE, "otp": otp, "full_name": "Meera Rao", "password": "short"}, format="json")
+    r = client.post(
+        "/api/v1/auth/register",
+        {"phone": PHONE, "otp": otp, "full_name": "Meera Rao", "password": "short"},
+        format="json",
+    )
     assert r.status_code == status.HTTP_400_BAD_REQUEST
 
 
@@ -70,7 +94,11 @@ def test_password_reset_with_otp():
     client = APIClient()
     user = User.objects.create_user(phone=PHONE, password="old-password-1", full_name="Meera Rao")
     otp = _otp(client)
-    r = client.post("/api/v1/auth/password/reset", {"phone": PHONE, "otp": otp, "new_password": "new-password-2"}, format="json")
+    r = client.post(
+        "/api/v1/auth/password/reset",
+        {"phone": PHONE, "otp": otp, "new_password": "new-password-2"},
+        format="json",
+    )
     assert r.status_code == status.HTTP_200_OK
     user.refresh_from_db()
     assert user.check_password("new-password-2")
@@ -84,11 +112,19 @@ def test_password_reset_wrong_otp_and_unknown_phone():
     User.objects.create_user(phone=PHONE, password="old-password-1")
     otp = _otp(client)
     bad = "000000" if otp != "000000" else "111111"
-    r = client.post("/api/v1/auth/password/reset", {"phone": PHONE, "otp": bad, "new_password": "new-password-2"}, format="json")
+    r = client.post(
+        "/api/v1/auth/password/reset",
+        {"phone": PHONE, "otp": bad, "new_password": "new-password-2"},
+        format="json",
+    )
     assert r.status_code == status.HTTP_400_BAD_REQUEST
     assert User.objects.get(phone=PHONE).check_password("old-password-1")
 
     other = "+919840112300"
     otp = _otp(client, other)
-    r = client.post("/api/v1/auth/password/reset", {"phone": other, "otp": otp, "new_password": "new-password-2"}, format="json")
+    r = client.post(
+        "/api/v1/auth/password/reset",
+        {"phone": other, "otp": otp, "new_password": "new-password-2"},
+        format="json",
+    )
     assert r.status_code == status.HTTP_400_BAD_REQUEST
