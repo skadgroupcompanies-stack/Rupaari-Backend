@@ -13,6 +13,8 @@ from apps.accounts.serializers import (
     OTPRequestSerializer,
     OTPVerifySerializer,
     PasswordLoginSerializer,
+    PasswordResetSerializer,
+    RegisterSerializer,
     UserProfileSerializer,
     UserSessionSerializer,
 )
@@ -20,7 +22,9 @@ from apps.accounts.services import (
     authenticate_google,
     authenticate_password,
     list_user_sessions,
+    register_with_password,
     request_otp,
+    reset_password_with_otp,
     terminate_user_session,
     verify_otp,
 )
@@ -97,6 +101,55 @@ def otp_verify_view(request):
     }
     response = Response(resp_data, status=status.HTTP_200_OK)
     return _set_jwt_cookies(response, result["access"], result["refresh"])
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def register_view(request):
+    """POST /api/v1/auth/register
+    Body: phone, otp (from /auth/otp/request), full_name, password, optional email.
+    """
+    serializer = RegisterSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    ip = _get_client_ip(request)
+    ua = request.META.get("HTTP_USER_AGENT", "")
+    guest_token = request.headers.get("X-Guest-Token") or request.COOKIES.get("guest_bag_token")
+
+    result = register_with_password(
+        phone_input=data["phone"],
+        otp_input=data["otp"],
+        password=data["password"],
+        full_name=data["full_name"],
+        email=data.get("email"),
+        client_ip=ip,
+        user_agent=ua,
+        guest_token=guest_token,
+    )
+    resp_data = {
+        "status": "success",
+        "created": result["created"],
+        "user": UserProfileSerializer(result["user"]).data,
+        "access": result["access"],
+        "refresh": result["refresh"],
+    }
+    response = Response(resp_data, status=status.HTTP_201_CREATED)
+    return _set_jwt_cookies(response, result["access"], result["refresh"])
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_view(request):
+    """POST /api/v1/auth/password/reset
+    Body: phone, otp (from /auth/otp/request), new_password.
+    """
+    serializer = PasswordResetSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    reset_password_with_otp(
+        phone_input=data["phone"], otp_input=data["otp"], new_password=data["new_password"]
+    )
+    return Response({"status": "password_updated"}, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])
