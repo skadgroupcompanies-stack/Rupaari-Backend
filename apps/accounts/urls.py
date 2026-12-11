@@ -8,6 +8,8 @@ from apps.accounts.views import (
     otp_request_view,
     otp_verify_view,
     password_login_view,
+    password_reset_view,
+    register_view,
     session_terminate_view,
     sessions_list_view,
     token_refresh_view,
@@ -16,7 +18,9 @@ from apps.accounts.views import (
 urlpatterns = [
     path("otp/request", otp_request_view, name="auth-otp-request"),
     path("otp/verify", otp_verify_view, name="auth-otp-verify"),
+    path("register", register_view, name="auth-register"),
     path("login", password_login_view, name="auth-login"),
+    path("password/reset", password_reset_view, name="auth-password-reset"),
     path("google", google_login_view, name="auth-google"),
     path("token/refresh", token_refresh_view, name="auth-token-refresh"),
     path("logout", logout_view, name="auth-logout"),
