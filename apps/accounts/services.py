@@ -94,8 +94,6 @@ def request_otp(phone_input: str, client_ip: str) -> Dict[str, Any]:
         "expires_in": OTP_EXPIRY_SECONDS,
     }
     # In development or testing mode, provide OTP in debug payload for testing convenience
-    import sys
-
     if (
         settings.DEBUG
         or getattr(settings, "TESTING", False)
@@ -208,9 +206,14 @@ def register_with_password(
     phone = normalize_phone(phone_input)
     existing = User.objects.filter(phone=phone).first()
     if existing and existing.has_usable_password():
-        raise ValidationError({"phone": "An account with this mobile number already exists. Please sign in."})
+        raise ValidationError(
+            {"phone": "An account with this mobile number already exists. Please sign in."}
+        )
     email = (email or "").strip().lower() or None
-    if email and User.objects.filter(email=email).exclude(pk=existing.pk if existing else None).exists():
+    if (
+        email
+        and User.objects.filter(email=email).exclude(pk=existing.pk if existing else None).exists()
+    ):
         raise ValidationError({"email": "An account with this email already exists."})
 
     result = verify_otp(
