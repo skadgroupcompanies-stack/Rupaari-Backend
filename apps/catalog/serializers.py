@@ -90,6 +90,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             "primary_color",
             "secondary_color",
             "zari_type",
+            "occasions",
             "weight_g",
             "silk_mark",
             "handloom_mark",
