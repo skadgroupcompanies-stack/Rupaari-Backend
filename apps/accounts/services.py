@@ -34,11 +34,11 @@ def normalize_phone(phone_input: str) -> str:
     clean = phone_input.strip()
     try:
         parsed = phonenumbers.parse(clean, "IN")
-        if not phonenumbers.is_valid_number(parsed):
-            raise ValidationError({"phone": "Invalid phone number format."})
-        return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
     except Exception as e:
-        raise ValidationError({"phone": f"Invalid phone number: {str(e)}"}) from e
+        raise ValidationError({"phone": "Please enter a valid mobile number."}) from e
+    if not phonenumbers.is_valid_number(parsed):
+        raise ValidationError({"phone": "Please enter a valid mobile number."})
+    return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
 
 
 def _otp_hash(phone: str, otp: str) -> str:
@@ -107,16 +107,11 @@ def request_otp(phone_input: str, client_ip: str) -> Dict[str, Any]:
     return response_data
 
 
-@transaction.atomic
-def verify_otp(
-    phone_input: str,
-    otp_input: str,
-    client_ip: str,
-    user_agent: str = "",
-    guest_token: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Verifies the OTP, updates attempt counts, logs in or registers user, and merges guest state."""
-    phone = normalize_phone(phone_input)
+def _consume_otp(phone: str, otp_input: str) -> None:
+    """Checks a 6-digit OTP for an already-normalised phone and deletes it once it is valid.
+
+    Raises ValidationError / Throttled on a wrong, expired or over-tried code.
+    """
     otp_storage_key = f"otp_code:{phone}"
     lockout_key = f"otp_lockout:{phone}"
 
@@ -150,6 +145,19 @@ def verify_otp(
     # OTP is valid -> clear key
     cache.delete(otp_storage_key)
 
+
+@transaction.atomic
+def verify_otp(
+    phone_input: str,
+    otp_input: str,
+    client_ip: str,
+    user_agent: str = "",
+    guest_token: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Verifies the OTP, updates attempt counts, logs in or registers user, and merges guest state."""
+    phone = normalize_phone(phone_input)
+    _consume_otp(phone, otp_input)
+
     # Find or create user
     user, created = User.objects.get_or_create(
         phone=phone,
@@ -180,6 +188,57 @@ def verify_otp(
         "access": str(access),
         "refresh": str(refresh),
     }
+
+
+@transaction.atomic
+def register_with_password(
+    phone_input: str,
+    otp_input: str,
+    password: str,
+    full_name: str,
+    email: Optional[str],
+    client_ip: str,
+    user_agent: str = "",
+    guest_token: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Creates (or finishes) a customer account: OTP proves the phone, then name and password are set.
+
+    A phone that already has a password is refused, so this cannot be used to take over an account.
+    """
+    phone = normalize_phone(phone_input)
+    existing = User.objects.filter(phone=phone).first()
+    if existing and existing.has_usable_password():
+        raise ValidationError({"phone": "An account with this mobile number already exists. Please sign in."})
+    email = (email or "").strip().lower() or None
+    if email and User.objects.filter(email=email).exclude(pk=existing.pk if existing else None).exists():
+        raise ValidationError({"email": "An account with this email already exists."})
+
+    result = verify_otp(
+        phone_input=phone,
+        otp_input=otp_input,
+        client_ip=client_ip,
+        user_agent=user_agent,
+        guest_token=guest_token,
+    )
+    user = result["user"]
+    user.full_name = full_name.strip()
+    if email:
+        user.email = email
+    user.set_password(password)
+    user.save(update_fields=["full_name", "email", "password"])
+    return result
+
+
+@transaction.atomic
+def reset_password_with_otp(phone_input: str, otp_input: str, new_password: str) -> None:
+    """Sets a new password after the OTP sent to the phone is verified. Does not sign anyone in."""
+    phone = normalize_phone(phone_input)
+    _consume_otp(phone, otp_input)
+    user = User.objects.filter(phone=phone, is_active=True).first()
+    if not user:
+        raise ValidationError({"phone": "No account found for this mobile number."})
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
 
 
 def authenticate_password(
