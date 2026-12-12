@@ -7,6 +7,9 @@ from apps.orders.models import Order, OrderEvent, OrderItem
 
 class OrderItemSerializer(serializers.ModelSerializer):
     unit_price_in_rupees = serializers.SerializerMethodField()
+    product_slug = serializers.CharField(source="variant.product.slug", read_only=True)
+    color_name = serializers.CharField(source="variant.color_name", read_only=True)
+    size = serializers.CharField(source="variant.size", read_only=True)
 
     class Meta:
         model = OrderItem
@@ -18,6 +21,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "qty",
             "unit_price",
             "unit_price_in_rupees",
+            "product_slug",
+            "color_name",
+            "size",
             "image_snapshot",
             "gift_wrap",
             "gift_message",
