@@ -18,8 +18,13 @@ def order_list_view(request):
     Lists authenticated customer orders with prefetching.
     """
     orders = (
-        Order.objects.filter(user=request.user).prefetch_related("items").order_by("-created_at")
+        Order.objects.filter(user=request.user)
+        .prefetch_related("items__variant__product")
+        .order_by("-created_at")
     )
+    if request.query_params.get("expand") == "1":
+        # full order cards (items, address, totals) for the storefront's My orders
+        return Response(OrderDetailSerializer(orders, many=True).data)
     return Response(OrderListSerializer(orders, many=True).data)
 
 
