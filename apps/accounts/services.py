@@ -94,6 +94,8 @@ def request_otp(phone_input: str, client_ip: str) -> Dict[str, Any]:
         "expires_in": OTP_EXPIRY_SECONDS,
     }
     # In development or testing mode, provide OTP in debug payload for testing convenience
+    import sys
+
     if (
         settings.DEBUG
         or getattr(settings, "TESTING", False)
@@ -250,10 +252,13 @@ def authenticate_password(
     client_ip: str,
     user_agent: str = "",
     guest_token: Optional[str] = None,
+    email: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Authenticates staff or customer using phone + password."""
-    phone = normalize_phone(phone_input)
-    user = User.objects.filter(phone=phone).first()
+    """Authenticates a customer with phone + password. Staff may sign in with their email instead."""
+    if phone_input:
+        user = User.objects.filter(phone=normalize_phone(phone_input)).first()
+    else:
+        user = User.objects.filter(email__iexact=(email or "").strip(), is_staff=True).first()
     if not user or not user.check_password(password):
         raise AuthenticationFailed("Invalid phone number or password.")
     if not user.is_active:
