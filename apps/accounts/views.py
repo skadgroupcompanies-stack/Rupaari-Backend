@@ -163,7 +163,8 @@ def password_login_view(request):
     guest_token = request.headers.get("X-Guest-Token") or request.COOKIES.get("guest_bag_token")
 
     result = authenticate_password(
-        phone_input=serializer.validated_data["phone"],
+        phone_input=serializer.validated_data.get("phone", ""),
+        email=serializer.validated_data.get("email"),
         password=serializer.validated_data["password"],
         client_ip=ip,
         user_agent=ua,
