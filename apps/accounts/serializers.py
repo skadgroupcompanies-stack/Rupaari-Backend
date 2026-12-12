@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from apps.accounts.models import User, UserSession
+from apps.accounts.roles import staff_role
 
 
 class OTPRequestSerializer(serializers.Serializer):
@@ -15,8 +16,17 @@ class OTPVerifySerializer(serializers.Serializer):
 
 
 class PasswordLoginSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20, required=True)
+    # Customers sign in with their mobile number. Back-office staff may use their work email instead.
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, required=True)
+
+    def validate(self, attrs):
+        if not (attrs.get("phone") or attrs.get("email")):
+            raise serializers.ValidationError(
+                "Enter your mobile number (staff may use their email)."
+            )
+        return attrs
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -40,6 +50,12 @@ class GoogleAuthSerializer(serializers.Serializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    role = serializers.SerializerMethodField()
+
+    def get_role(self, obj):
+        """Back-office role (owner, manager, catalogue, ...) for staff, null for customers."""
+        return staff_role(obj)
+
     class Meta:
         model = User
         fields = [
@@ -51,9 +67,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "marketing_consent",
             "consent_at",
             "is_staff",
+            "role",
             "created_at",
         ]
-        read_only_fields = ["id", "phone", "phone_verified", "is_staff", "created_at"]
+        read_only_fields = ["id", "phone", "phone_verified", "is_staff", "role", "created_at"]
 
 
 class UserSessionSerializer(serializers.ModelSerializer):
