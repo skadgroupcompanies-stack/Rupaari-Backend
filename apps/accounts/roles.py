@@ -1,24 +1,21 @@
-"""Staff roles and permissions definition for RUPAARI."""
+"""Back-office roles. Each role is a Django auth Group with the same name (Owner, Manager, ...)."""
 
-from django.contrib.auth.models import Group
+from typing import Optional
 
-STAFF_ROLES = [
-    "Owner",
-    "Manager",
-    "Catalogue",
-    "Operations",
-    "Support",
-    "Marketing",
-    "Finance",
-]
+ROLE_ORDER = ["owner", "manager", "catalogue", "operations", "support", "marketing", "finance"]
+
+# Which roles may open each back-office area.
+CATALOGUE_ROLES = {"owner", "manager", "catalogue"}
 
 
-def setup_staff_roles():
-    """Idempotently creates the 7 standard RUPAARI staff groups."""
-    groups = {}
-    for role_name in STAFF_ROLES:
-        group, _ = Group.objects.get_or_create(name=role_name)
-        groups[role_name] = group
-
-    # Assign broad or granular permissions if models exist
-    return groups
+def staff_role(user) -> Optional[str]:
+    """The user's strongest back-office role id, or None for customers."""
+    if not user or not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return None
+    if user.is_superuser:
+        return "owner"
+    names = {g.name.lower() for g in user.groups.all()}
+    for role in ROLE_ORDER:
+        if role in names:
+            return role
+    return None
