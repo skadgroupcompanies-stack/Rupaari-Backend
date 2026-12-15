@@ -260,9 +260,12 @@ def logout_view(request):
     response = Response(
         {"status": "logged_out", "message": "Successfully logged out."}, status=status.HTTP_200_OK
     )
-    response.delete_cookie(settings.SIMPLE_JWT.get("AUTH_COOKIE", "access_token"), path="/")
+    samesite = settings.SIMPLE_JWT.get("AUTH_COOKIE_SAMESITE", "Lax")
     response.delete_cookie(
-        settings.SIMPLE_JWT.get("AUTH_COOKIE_REFRESH", "refresh_token"), path="/"
+        settings.SIMPLE_JWT.get("AUTH_COOKIE", "access_token"), path="/", samesite=samesite
+    )
+    response.delete_cookie(
+        settings.SIMPLE_JWT.get("AUTH_COOKIE_REFRESH", "refresh_token"), path="/", samesite=samesite
     )
     return response
 
