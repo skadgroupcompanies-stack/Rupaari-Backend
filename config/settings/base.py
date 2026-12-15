@@ -231,7 +231,8 @@ SIMPLE_JWT = {
     "AUTH_COOKIE_SECURE": not DEBUG,
     "AUTH_COOKIE_HTTP_ONLY": True,
     "AUTH_COOKIE_PATH": "/",
-    "AUTH_COOKIE_SAMESITE": "Lax",
+    # Use "None" when the shop website and this API are on different sites (for example two *.onrender.com apps).
+    "AUTH_COOKIE_SAMESITE": env("AUTH_COOKIE_SAMESITE", default="Lax"),
 }
 
 # Axes Configuration (Brute Force Protection)
