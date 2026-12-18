@@ -33,4 +33,5 @@ urlpatterns = [
     # Back-office Staff Custom APIs
     path("admin/", include("apps.reports.urls_admin")),
     path("admin/", include("apps.catalog.urls_admin")),
+    path("admin/", include("apps.notifications.urls_admin")),
 ]
