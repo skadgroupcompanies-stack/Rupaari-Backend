@@ -98,3 +98,32 @@ class Subscriber(BaseModel):
 
     def __str__(self):
         return self.email or self.phone or str(self.id)
+
+
+class ContactStatus(models.TextChoices):
+    NEW = "new", "New"
+    REPLIED = "replied", "Replied"
+    CLOSED = "closed", "Closed"
+
+
+class ContactMessage(BaseModel):
+    """A message sent from the website's Contact us form. Staff read and answer these in the admin panel."""
+
+    name = models.CharField(max_length=120)
+    email = models.EmailField(db_index=True)
+    phone = models.CharField(max_length=20, blank=True)
+    message = models.TextField(max_length=5000)
+    status = models.CharField(
+        max_length=16, choices=ContactStatus.choices, default=ContactStatus.NEW, db_index=True
+    )
+    staff_notes = models.TextField(blank=True)
+    source = models.CharField(max_length=64, default="contact_page")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Contact message"
+        verbose_name_plural = "Contact messages"
+
+    def __str__(self):
+        return f"{self.name} <{self.email}> [{self.status}]"
