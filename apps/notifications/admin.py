@@ -3,7 +3,12 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin
 
-from apps.notifications.models import NotificationLog, NotificationTemplate, Subscriber
+from apps.notifications.models import (
+    ContactMessage,
+    NotificationLog,
+    NotificationTemplate,
+    Subscriber,
+)
 
 
 @admin.register(NotificationTemplate)
@@ -45,3 +50,10 @@ class SubscriberAdmin(ModelAdmin):
     ]
     list_filter = ["consent_email", "consent_whatsapp", "source", "created_at"]
     search_fields = ["email", "phone"]
+
+
+@admin.register(ContactMessage)
+class ContactMessageAdmin(ModelAdmin):
+    list_display = ["name", "email", "status", "created_at"]
+    list_filter = ["status", "created_at"]
+    search_fields = ["name", "email", "message"]
