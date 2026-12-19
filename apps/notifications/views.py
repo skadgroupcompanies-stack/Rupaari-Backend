@@ -19,10 +19,13 @@ def _client_ip(request) -> str:
 def _too_many(request, scope: str, limit: int) -> bool:
     """Allows `limit` form posts per IP every 10 minutes, so the forms cannot flood the inbox."""
     key = f"form_rate:{scope}:{_client_ip(request)}"
-    n = cache.get(key, 0)
-    if n >= limit:
-        return True
-    cache.set(key, n + 1, timeout=600)
+    try:
+        n = cache.get(key, 0)
+        if n >= limit:
+            return True
+        cache.set(key, n + 1, timeout=600)
+    except Exception:  # noqa: BLE001 - if the cache is down, still accept the message
+        return False
     return False
 
 
