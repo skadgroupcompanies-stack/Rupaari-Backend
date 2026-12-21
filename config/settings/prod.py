@@ -22,7 +22,7 @@ DATABASES["default"]["CONN_MAX_AGE"] = 600
 REDIS_URL = env("REDIS_URL")
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "BACKEND": "apps.core.cache.ResilientRedisCache",
         "LOCATION": REDIS_URL,
     }
 }
