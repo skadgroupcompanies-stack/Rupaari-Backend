@@ -193,3 +193,15 @@ def test_removed_colour_sku_can_be_used_again():
     r = c.patch(f"/api/v1/admin/products/{pid}", {"variants": back}, format="json")
     assert r.status_code == 200, r.data
     assert {v["sku"] for v in r.data["variants"]} == {"TK-RED", "TK-BLUE"}
+
+
+@pytest.mark.django_db
+def test_me_returns_role_for_staff_and_null_for_customers():
+    assert (
+        client_for(staff("Support", "+919840100020", "s2@rupaari.example"))
+        .get("/api/v1/me/")
+        .data["role"]
+        == "support"
+    )
+    customer = User.objects.create_user(phone="+919840100021", password="Cust-pass-1")
+    assert client_for(customer).get("/api/v1/me/").data["role"] is None
