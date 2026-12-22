@@ -366,3 +366,151 @@ def admin_media_view(request, media_id):
             "alt_text": m.alt_text, "sort_order": m.sort_order, "is_primary": m.is_primary,
         }
     )  # fmt: skip
+
+
+# ---------------------------------------------------------------------------
+# Collections
+# ---------------------------------------------------------------------------
+
+CATEGORIES = {"sarees", "kurtis", "gift-craft"}
+TONES = {"wine", "burgundy", "gold", "taupe", "ivory"}
+
+
+def _get_collection(ref: str) -> Collection:
+    qs = Collection.objects.all()
+    try:
+        obj = qs.filter(pk=uuid.UUID(str(ref))).first()
+    except ValueError:
+        obj = qs.filter(slug=ref).first()
+    if not obj:
+        raise NotFound("Collection not found.")
+    return obj
+
+
+def collection_data(request, c: Collection) -> dict:
+    return {
+        "id": str(c.id), "slug": c.slug, "title": c.title, "story": c.story,
+        "hero_url": request.build_absolute_uri(c.hero_media.url) if c.hero_media else None,
+        "sort_order": c.sort_order, "is_active": c.is_active, "category": c.category or "sarees",
+        "tone": c.tone or "burgundy", "seo_title": c.seo_title, "seo_description": c.seo_description,
+        "product_ids": [str(m.product_id) for m in c.product_memberships.order_by("position")],
+    }  # fmt: skip
+
+
+@transaction.atomic
+def _save_collection(request, data: dict, c: Collection | None) -> Collection:
+    creating = c is None
+    c = c or Collection()
+    if creating or "title" in data:
+        title = str(data.get("title", "")).strip()
+        if len(title) < 2:
+            raise ValidationError({"title": "Give the collection a name."})
+        c.title = title[:255]
+    if "slug" in data or creating:
+        slug = slugify(str(data.get("slug") or c.title))[:120]
+        if not slug:
+            raise ValidationError({"slug": "The URL name cannot be empty."})
+        clash = Collection.all_objects.filter(slug=slug).exclude(pk=c.pk)
+        if clash.exists():
+            raise ValidationError({"slug": "Another collection already uses this name."})
+        c.slug = slug
+    if "story" in data:
+        c.story = str(data["story"])
+    if "is_active" in data:
+        c.is_active = bool(data["is_active"])
+    if "sort_order" in data:
+        c.sort_order = max(0, int(data["sort_order"]))
+    if "seo_title" in data:
+        c.seo_title = str(data["seo_title"])[:255]
+    if "seo_description" in data:
+        c.seo_description = str(data["seo_description"])
+    if "category" in data:
+        if data["category"] not in CATEGORIES:
+            raise ValidationError({"category": "Unknown category."})
+        c.category = data["category"]
+    if "tone" in data:
+        if data["tone"] not in TONES:
+            raise ValidationError({"tone": "Unknown colour."})
+        c.tone = data["tone"]
+    if data.get("remove_hero") and c.hero_media:
+        c.hero_media.delete(save=False)
+        c.hero_media = None
+    c.save()
+    if "product_ids" in data:
+        ids = data["product_ids"]
+        if not isinstance(ids, list):
+            raise ValidationError({"product_ids": "Products must be a list."})
+        products = {
+            str(p.id): p for p in Product.objects.filter(pk__in=[i for i in ids if _is_uuid(i)])
+        }
+        ProductCollection.objects.filter(collection=c).exclude(
+            product__in=products.values()
+        ).delete()
+        for pos, pid in enumerate(i for i in ids if i in products):
+            pc, _ = ProductCollection.objects.get_or_create(
+                product=products[pid], collection=c, defaults={"position": pos}
+            )
+            if pc.position != pos:
+                pc.position = pos
+                pc.save(update_fields=["position", "updated_at"])
+    return c
+
+
+def _is_uuid(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsCatalogueStaff])
+@parser_classes([JSONParser])
+def admin_collections_view(request):
+    """GET /api/v1/admin/collections (active and inactive) · POST creates one."""
+    if request.method == "POST":
+        c = _save_collection(request, request.data, None)
+        return Response(collection_data(request, c), status=status.HTTP_201_CREATED)
+    qs = Collection.objects.all().order_by("sort_order", "title")
+    return Response([collection_data(request, c) for c in qs])
+
+
+@api_view(["GET", "PATCH", "DELETE"])
+@permission_classes([IsCatalogueStaff])
+@parser_classes([JSONParser])
+def admin_collection_view(request, ref):
+    """GET / PATCH / DELETE /api/v1/admin/collections/<slug or id>"""
+    c = _get_collection(ref)
+    if request.method == "GET":
+        return Response(collection_data(request, c))
+    if request.method == "PATCH":
+        c = _save_collection(request, request.data, c)
+        return Response(collection_data(request, c))
+    if staff_role(request.user) not in {"owner", "manager"}:
+        return Response(
+            {"message": "Only the Owner or a Manager can delete a collection."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    with transaction.atomic():
+        c.slug = f"{c.slug}-deleted-{uuid.uuid4().hex[:6]}"[:120]
+        c.is_active = False
+        c.save(update_fields=["slug", "is_active", "updated_at"])
+        c.delete()  # products stay; only the grouping goes
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsCatalogueStaff])
+@parser_classes([MultiPartParser, FormParser])
+def admin_collection_hero_view(request, ref):
+    """POST /api/v1/admin/collections/<slug or id>/hero  (multipart: file)"""
+    c = _get_collection(ref)
+    f = request.FILES.get("file")
+    if not f or not (f.content_type or "").startswith("image/"):
+        raise ValidationError({"file": "Choose an image to upload."})
+    if f.size > 8 * 1024 * 1024:
+        raise ValidationError({"file": "Images must be under 8 MB."})
+    c.hero_media = f
+    c.save()
+    return Response(collection_data(request, c))
