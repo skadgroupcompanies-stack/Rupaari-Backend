@@ -19,6 +19,9 @@ class Collection(BaseModel):
     hero_media = models.ImageField(upload_to="collections/", blank=True, null=True)
     sort_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    # What the collection holds (sarees, kurtis, gift-craft) and the colour shown when it has no picture
+    category = models.CharField(max_length=20, default="sarees", blank=True)
+    tone = models.CharField(max_length=20, default="burgundy", blank=True)
 
     # SEO
     seo_title = models.CharField(max_length=255, blank=True)
