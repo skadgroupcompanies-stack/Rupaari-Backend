@@ -3,10 +3,17 @@
 from rest_framework import serializers
 
 from apps.accounts.models import User
+from apps.accounts.roles import staff_role
 from apps.customers.models import Address, DeletionRequest, Wishlist
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
+    role = serializers.SerializerMethodField()
+
+    def get_role(self, obj):
+        """Back-office role (owner, manager, ...) for staff accounts, null for customers."""
+        return staff_role(obj)
+
     class Meta:
         model = User
         fields = [
@@ -17,9 +24,10 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "full_name",
             "marketing_consent",
             "consent_at",
+            "role",
             "created_at",
         ]
-        read_only_fields = ["id", "phone", "phone_verified", "created_at"]
+        read_only_fields = ["id", "phone", "phone_verified", "role", "created_at"]
 
 
 class AddressSerializer(serializers.ModelSerializer):
