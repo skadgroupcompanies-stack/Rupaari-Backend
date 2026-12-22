@@ -205,3 +205,71 @@ def test_me_returns_role_for_staff_and_null_for_customers():
     )
     customer = User.objects.create_user(phone="+919840100021", password="Cust-pass-1")
     assert client_for(customer).get("/api/v1/me/").data["role"] is None
+
+
+@pytest.mark.django_db
+def test_collections_create_edit_reorder_and_delete():
+    c = client_for(staff("Catalogue", "+919840100030", "c5@rupaari.example"))
+    owner = client_for(staff("Owner", "+919840100031", "o2@rupaari.example"))
+    pid = c.post("/api/v1/admin/products", payload(), format="json").data["id"]
+
+    made = c.post(
+        "/api/v1/admin/collections",
+        {
+            "title": "Bridal Edit",
+            "story": "For the big day",
+            "is_active": False,
+            "category": "kurtis",
+            "tone": "gold",
+        },
+        format="json",
+    )
+    assert made.status_code == 201, made.data
+    assert made.data["slug"] == "bridal-edit" and made.data["category"] == "kurtis"
+    assert (
+        c.post("/api/v1/admin/collections", {"title": "Bridal Edit"}, format="json").status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/api/v1/admin/collections", {"title": "X", "tone": "neon"}, format="json"
+        ).status_code
+        == 400
+    )
+
+    # inactive collections are in the admin list but not on the storefront
+    assert [x["slug"] for x in c.get("/api/v1/admin/collections").data] == ["bridal-edit"]
+    assert "bridal-edit" not in [
+        x["slug"] for x in APIClient().get("/api/v1/collections").data["results"]
+    ]
+
+    upd = c.patch(
+        "/api/v1/admin/collections/bridal-edit",
+        {"is_active": True, "product_ids": [pid], "title": "Bridal Edition", "sort_order": 3},
+        format="json",
+    )
+    assert (
+        upd.status_code == 200 and upd.data["product_ids"] == [pid] and upd.data["sort_order"] == 3
+    )
+    assert "bridal-edit" in [
+        x["slug"] for x in APIClient().get("/api/v1/collections").data["results"]
+    ]
+
+    up = c.post(
+        "/api/v1/admin/collections/bridal-edit/hero",
+        {"file": SimpleUploadedFile("h.png", PNG, content_type="image/png")},
+        format="multipart",
+    )
+    assert up.status_code == 200 and up.data["hero_url"].startswith("http")
+    gone = c.patch("/api/v1/admin/collections/bridal-edit", {"remove_hero": True}, format="json")
+    assert gone.data["hero_url"] is None
+
+    assert (
+        c.delete("/api/v1/admin/collections/bridal-edit").status_code == 403
+    )  # catalogue role cannot delete
+    assert owner.delete("/api/v1/admin/collections/bridal-edit").status_code == 204
+    assert c.get("/api/v1/admin/collections").data == []
+    assert (
+        c.post("/api/v1/admin/collections", {"title": "Bridal Edit"}, format="json").status_code
+        == 201
+    )
