@@ -70,7 +70,11 @@ def otp_request_view(request):
     serializer = OTPRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     ip = _get_client_ip(request)
-    result = request_otp(phone_input=serializer.validated_data["phone"], client_ip=ip)
+    result = request_otp(
+        phone_input=serializer.validated_data.get("phone", ""),
+        email_input=serializer.validated_data.get("email", ""),
+        client_ip=ip,
+    )
     return Response(result, status=status.HTTP_200_OK)
 
 
@@ -85,7 +89,8 @@ def otp_verify_view(request):
     guest_token = request.headers.get("X-Guest-Token") or request.COOKIES.get("guest_bag_token")
 
     result = verify_otp(
-        phone_input=serializer.validated_data["phone"],
+        phone_input=serializer.validated_data.get("phone", ""),
+        email_input=serializer.validated_data.get("email", ""),
         otp_input=serializer.validated_data["otp"],
         client_ip=ip,
         user_agent=ua,
@@ -107,7 +112,7 @@ def otp_verify_view(request):
 @permission_classes([AllowAny])
 def register_view(request):
     """POST /api/v1/auth/register
-    Body: phone, otp (from /auth/otp/request), full_name, password, optional email.
+    Body: email (required), otp (from /auth/otp/request), full_name, password, optional phone.
     """
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -117,11 +122,11 @@ def register_view(request):
     guest_token = request.headers.get("X-Guest-Token") or request.COOKIES.get("guest_bag_token")
 
     result = register_with_password(
-        phone_input=data["phone"],
+        phone_input=data.get("phone", ""),
         otp_input=data["otp"],
         password=data["password"],
         full_name=data["full_name"],
-        email=data.get("email"),
+        email=data["email"],
         client_ip=ip,
         user_agent=ua,
         guest_token=guest_token,
@@ -141,13 +146,16 @@ def register_view(request):
 @permission_classes([AllowAny])
 def password_reset_view(request):
     """POST /api/v1/auth/password/reset
-    Body: phone, otp (from /auth/otp/request), new_password.
+    Body: email (or phone), otp (from /auth/otp/request), new_password.
     """
     serializer = PasswordResetSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     reset_password_with_otp(
-        phone_input=data["phone"], otp_input=data["otp"], new_password=data["new_password"]
+        phone_input=data.get("phone", ""),
+        email_input=data.get("email", ""),
+        otp_input=data["otp"],
+        new_password=data["new_password"],
     )
     return Response({"status": "password_updated"}, status=status.HTTP_200_OK)
 
@@ -166,6 +174,7 @@ def password_login_view(request):
         phone_input=serializer.validated_data.get("phone", ""),
         email=serializer.validated_data.get("email"),
         password=serializer.validated_data["password"],
+        role=serializer.validated_data.get("role", ""),
         client_ip=ip,
         user_agent=ua,
         guest_token=guest_token,

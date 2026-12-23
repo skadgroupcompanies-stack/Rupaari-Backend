@@ -62,7 +62,7 @@ def order_cancel_view(request, order_id):
         order=order,
         to_status=OrderStatus.CANCELLED,
         actor_type="customer",
-        actor=request.user.phone,
+        actor=request.user.phone or request.user.email or str(request.user.id),
         payload={"reason": reason},
     )
     return Response({"status": "cancelled", "order_no": order.order_no})
@@ -86,7 +86,9 @@ def order_invoice_view(request, order_id):
     from django.utils.html import escape
 
     customer_name = escape(str((order.shipping_address or {}).get("name") or ""))
-    customer_phone = escape(str(order.guest_phone or (order.user.phone if order.user else "")))
+    customer_phone = escape(
+        str(order.guest_phone or (order.user.phone if order.user and order.user.phone else ""))
+    )
     html_content = f"""
     <html>
       <head><title>Invoice {escape(invoice.invoice_number)}</title></head>
@@ -143,7 +145,7 @@ def order_track_view(request):
     id_digits = _normalize_phone_digits(identifier)
     order_phones = [
         order.guest_phone or "",
-        order.user.phone if order.user else "",
+        (order.user.phone or "") if order.user else "",
         (order.shipping_address or {}).get("phone", ""),
     ]
     matches_phone = False

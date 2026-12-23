@@ -21,13 +21,21 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "phone",
             "phone_verified",
             "email",
+            "email_verified",
             "full_name",
             "marketing_consent",
             "consent_at",
             "role",
             "created_at",
         ]
-        read_only_fields = ["id", "phone", "phone_verified", "role", "created_at"]
+        read_only_fields = [
+            "id",
+            "phone",
+            "phone_verified",
+            "email_verified",
+            "role",
+            "created_at",
+        ]
 
 
 class AddressSerializer(serializers.ModelSerializer):

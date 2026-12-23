@@ -86,7 +86,7 @@ def create_return_request(
         order=order,
         to_status=OrderStatus.RETURN_REQUESTED,
         actor_type="customer",
-        actor=user.phone if user else order.guest_phone,
+        actor=(user.phone or user.email or str(user.id)) if user else order.guest_phone,
         payload={
             "return_id": str(return_obj.id),
             "type": return_type,

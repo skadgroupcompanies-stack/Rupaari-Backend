@@ -211,7 +211,11 @@ def checkout_cod_otp_view(request):
     if not (is_dev_or_test and otp in ("123456", "999999")):
         from apps.accounts.services import _otp_hash, normalize_phone
 
-        raw_phone = order.guest_phone or (order.user.phone if order.user else "")
+        raw_phone = (
+            order.guest_phone
+            or (order.user.phone if order.user and order.user.phone else "")
+            or (order.shipping_address or {}).get("phone", "")
+        )
         try:
             phone = normalize_phone(raw_phone)
         except Exception:

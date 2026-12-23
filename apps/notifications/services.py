@@ -68,6 +68,26 @@ def send_otp_notification(phone: str, otp: str):
     )
 
 
+def send_otp_email_notification(email: str, otp: str) -> NotificationLog:
+    """Sends a 6-digit verification OTP to the user's email address."""
+    context = {
+        "otp": otp,
+        "subject": "Your RUPAARI Verification Code",
+        "body": (
+            f"Namaste,\n\n"
+            f"Your RUPAARI verification code is: {otp}\n\n"
+            f"This code is valid for 5 minutes. Do not share it with anyone.\n\n"
+            f"Warm regards,\nRUPAARI — Rediscover Yourself"
+        ),
+    }
+    return send_notification(
+        event=NotificationEvent.OTP,
+        recipient=email,
+        channel=NotificationChannel.EMAIL,
+        context=context,
+    )
+
+
 def send_notification(
     event: str,
     recipient: str,

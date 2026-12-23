@@ -3,42 +3,70 @@
 from rest_framework import serializers
 
 from apps.accounts.models import User, UserSession
-from apps.accounts.roles import staff_role
+from apps.accounts.roles import ROLE_ORDER, staff_role
 
 
-class OTPRequestSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20, required=True)
+def _validate_phone_or_email(attrs: dict) -> dict:
+    """Ensure at least one login/OTP identifier (email or phone) is provided."""
+    phone = (attrs.get("phone") or "").strip()
+    email = (attrs.get("email") or "").strip().lower()
+    if not (phone or email):
+        raise serializers.ValidationError("Enter your email address or mobile number.")
+    if phone:
+        attrs["phone"] = phone
+    if email:
+        attrs["email"] = email
+    return attrs
 
 
-class OTPVerifySerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20, required=True)
+class _IdentifierMixin(serializers.Serializer):
+    """Shared optional email/phone fields for OTP and password login serializers."""
+
+    email = serializers.EmailField(required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        return _validate_phone_or_email(attrs)
+
+
+class OTPRequestSerializer(_IdentifierMixin):
+    pass
+
+
+class OTPVerifySerializer(_IdentifierMixin):
     otp = serializers.CharField(max_length=6, min_length=6, required=True)
 
 
-class PasswordLoginSerializer(serializers.Serializer):
-    # Customers sign in with their mobile number. Back-office staff may use their work email instead.
-    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
+class PasswordLoginSerializer(_IdentifierMixin):
+    # Customers and staff sign in with email + password (phone also accepted as fallback).
     password = serializers.CharField(write_only=True, required=True)
+    role = serializers.ChoiceField(
+        choices=[(r, r) for r in ROLE_ORDER],
+        required=False,
+        allow_blank=True,
+        default="",
+    )
 
     def validate(self, attrs):
-        if not (attrs.get("phone") or attrs.get("email")):
+        attrs = super().validate(attrs)
+        role = (attrs.get("role") or "").strip().lower()
+        attrs["role"] = role
+        if role and not (attrs.get("email") or "").strip():
             raise serializers.ValidationError(
-                "Enter your mobile number (staff may use their email)."
+                {"email": "Staff login with role requires an email address."}
             )
         return attrs
 
 
 class RegisterSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20, required=True)
+    email = serializers.EmailField(required=True)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     otp = serializers.CharField(max_length=6, min_length=6, required=True)
     full_name = serializers.CharField(max_length=255, min_length=2, required=True)
     password = serializers.CharField(write_only=True, min_length=8, max_length=128, required=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
 
 
-class PasswordResetSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20, required=True)
+class PasswordResetSerializer(_IdentifierMixin):
     otp = serializers.CharField(max_length=6, min_length=6, required=True)
     new_password = serializers.CharField(
         write_only=True, min_length=8, max_length=128, required=True
@@ -63,6 +91,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "phone",
             "phone_verified",
             "email",
+            "email_verified",
             "full_name",
             "marketing_consent",
             "consent_at",
@@ -70,7 +99,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "role",
             "created_at",
         ]
-        read_only_fields = ["id", "phone", "phone_verified", "is_staff", "role", "created_at"]
+        read_only_fields = [
+            "id",
+            "phone",
+            "phone_verified",
+            "email_verified",
+            "is_staff",
+            "role",
+            "created_at",
+        ]
 
 
 class UserSessionSerializer(serializers.ModelSerializer):

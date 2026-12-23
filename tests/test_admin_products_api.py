@@ -59,7 +59,7 @@ def payload(**over):
 
 
 @pytest.mark.django_db
-def test_staff_email_login_returns_role_and_customers_cannot_use_email():
+def test_staff_email_login_returns_role_and_customers_have_null_role():
     staff("Catalogue", "+919840100001", "cat@rupaari.example")
     User.objects.create_user(phone="+919840100002", password="Cust-pass-1", email="c@example.com")
     ok = APIClient().post(
@@ -69,12 +69,65 @@ def test_staff_email_login_returns_role_and_customers_cannot_use_email():
     )
     assert ok.status_code == status.HTTP_200_OK
     assert ok.data["user"]["role"] == "catalogue"
-    bad = APIClient().post(
+    cust_client = APIClient()
+    cust = cust_client.post(
         "/api/v1/auth/login", {"email": "c@example.com", "password": "Cust-pass-1"}, format="json"
     )
-    assert bad.status_code == status.HTTP_401_UNAUTHORIZED
+    assert cust.status_code == status.HTTP_200_OK
+    assert cust.data["user"]["role"] is None
+    assert cust_client.get("/api/v1/admin/products").status_code == 403
     none = APIClient().post("/api/v1/auth/login", {"password": "x"}, format="json")
     assert none.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_admin_login_optional_and_strict_role_verification():
+    staff("Catalogue", "+919840100011", "cat.role@rupaari.example")
+    User.objects.create_user(
+        phone="+919840100012", password="Cust-pass-1", email="cust.role@example.com"
+    )
+
+    # 1. No role selected -> succeeds and returns the user's actual role automatically
+    no_role = APIClient().post(
+        "/api/v1/auth/login",
+        {"email": "cat.role@rupaari.example", "password": "Staff-pass-1"},
+        format="json",
+    )
+    assert no_role.status_code == status.HTTP_200_OK
+    assert no_role.data["user"]["role"] == "catalogue"
+
+    # 2. Matching role selected -> succeeds
+    right_role = APIClient().post(
+        "/api/v1/auth/login",
+        {"email": "cat.role@rupaari.example", "password": "Staff-pass-1", "role": "catalogue"},
+        format="json",
+    )
+    assert right_role.status_code == status.HTTP_200_OK
+    assert right_role.data["user"]["role"] == "catalogue"
+
+    # 3. Wrong role selected for staff account -> rejected with 401
+    wrong_role = APIClient().post(
+        "/api/v1/auth/login",
+        {"email": "cat.role@rupaari.example", "password": "Staff-pass-1", "role": "owner"},
+        format="json",
+    )
+    assert wrong_role.status_code == status.HTTP_401_UNAUTHORIZED
+
+    # 4. Customer trying to log in with a selected admin role -> rejected with 401
+    cust_as_owner = APIClient().post(
+        "/api/v1/auth/login",
+        {"email": "cust.role@example.com", "password": "Cust-pass-1", "role": "owner"},
+        format="json",
+    )
+    assert cust_as_owner.status_code == status.HTTP_401_UNAUTHORIZED
+
+    # 5. Passing role with phone instead of email -> 400 (email strictly required with role)
+    phone_with_role = APIClient().post(
+        "/api/v1/auth/login",
+        {"phone": "+919840100011", "password": "Staff-pass-1", "role": "catalogue"},
+        format="json",
+    )
+    assert phone_with_role.status_code == status.HTTP_400_BAD_REQUEST
 
 
 @pytest.mark.django_db

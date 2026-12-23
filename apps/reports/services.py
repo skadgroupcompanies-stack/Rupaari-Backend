@@ -141,7 +141,7 @@ def export_sales_csv(start_date, end_date) -> str:
                 ord.placed_at.strftime("%Y-%m-%d %H:%M") if ord.placed_at else "",
                 ord.status,
                 ord.payment_status,
-                ord.guest_phone or (ord.user.phone if ord.user else ""),
+                ord.guest_phone or (ord.user.phone if ord.user and ord.user.phone else ""),
                 addr.get("city", ""),
                 addr.get("state", ""),
                 ord.subtotal / 100.0,

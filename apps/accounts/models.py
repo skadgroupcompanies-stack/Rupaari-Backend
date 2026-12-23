@@ -7,21 +7,25 @@ from apps.core.models import BaseModel
 
 
 class UserManager(BaseUserManager):
-    """Custom manager for phone-based authentication."""
+    """Custom manager supporting email-first and phone-based authentication."""
 
-    def create_user(self, phone: str, password: str = None, **extra_fields):
-        if not phone:
-            raise ValueError("Phone number is required.")
-        phone = phone.strip().replace(" ", "").replace("-", "")
-        if not phone.startswith("+"):
-            if len(phone) == 10:
-                phone = f"+91{phone}"
-            else:
-                phone = f"+{phone}"
-
+    def create_user(self, phone: str = None, password: str = None, **extra_fields):
         email = extra_fields.get("email")
+        if not phone and not email:
+            raise ValueError("Either email address or phone number is required.")
+
+        if phone:
+            phone = phone.strip().replace(" ", "").replace("-", "")
+            if not phone.startswith("+"):
+                if len(phone) == 10:
+                    phone = f"+91{phone}"
+                else:
+                    phone = f"+{phone}"
+        else:
+            phone = None
+
         if email:
-            extra_fields["email"] = self.normalize_email(email)
+            extra_fields["email"] = self.normalize_email(email).strip().lower()
 
         user = self.model(phone=phone, **extra_fields)
         if password:
@@ -31,11 +35,14 @@ class UserManager(BaseUserManager):
         user.save(using=self._db)
         return user
 
-    def create_superuser(self, phone: str, password: str, **extra_fields):
+    def create_superuser(self, phone: str = None, password: str = None, **extra_fields):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
-        extra_fields.setdefault("phone_verified", True)
+        if phone:
+            extra_fields.setdefault("phone_verified", True)
+        if extra_fields.get("email"):
+            extra_fields.setdefault("email_verified", True)
 
         if extra_fields.get("is_staff") is not True:
             raise ValueError("Superuser must have is_staff=True.")
@@ -46,19 +53,19 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser, PermissionsMixin, BaseModel):
-    """Custom User model with phone as primary login identity.
-
-    Adheres to Non-Negotiable Rule 3.
-    """
+    """Custom User model supporting email-primary and phone authentication."""
 
     phone = models.CharField(
         max_length=20,
         unique=True,
+        null=True,
+        blank=True,
         db_index=True,
-        help_text="E.164 phone number, e.g., +919876543210",
+        help_text="Optional E.164 phone number, e.g., +919876543210",
     )
     phone_verified = models.BooleanField(default=False)
     email = models.EmailField(unique=True, null=True, blank=True, db_index=True)
+    email_verified = models.BooleanField(default=False)
     full_name = models.CharField(max_length=255, blank=True)
     password = models.CharField(max_length=128, null=True, blank=True)
     google_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
@@ -84,11 +91,12 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
 
     def __str__(self):
         name = self.full_name or self.email or "Customer"
-        return f"{name} ({self.phone})"
+        identifier = self.email or self.phone or str(self.id)
+        return f"{name} ({identifier})"
 
     @property
     def display_name(self) -> str:
-        return self.full_name or self.phone
+        return self.full_name or self.email or self.phone or "Customer"
 
 
 class UserSession(BaseModel):
@@ -107,4 +115,4 @@ class UserSession(BaseModel):
         verbose_name_plural = "User Sessions"
 
     def __str__(self):
-        return f"{self.user.phone} - {self.ip_address} ({self.created_at:%Y-%m-%d})"
+        return f"{self.user.display_name} - {self.ip_address} ({self.created_at:%Y-%m-%d})"

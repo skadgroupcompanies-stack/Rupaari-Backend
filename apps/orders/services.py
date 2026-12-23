@@ -119,8 +119,8 @@ def start_checkout(
     site_settings = SiteSettings.get_settings()
 
     user = bag.user if (bag.user and bag.user.is_authenticated) else None
-    guest_phone = shipping_address.get("phone", "") if not user else user.phone
-    guest_email = shipping_address.get("email", "") if not user else (user.email or "")
+    guest_phone = (user.phone if user and user.phone else "") or shipping_address.get("phone", "")
+    guest_email = ((user.email or "") if user else "") or shipping_address.get("email", "")
 
     order = Order.objects.create(
         order_no=order_no,
@@ -192,7 +192,7 @@ def start_checkout(
         from_status="",
         to_status=OrderStatus.DRAFT,
         actor_type="customer" if user else "guest",
-        actor=user.phone if user else guest_phone,
+        actor=(user.phone or user.email or str(user.id)) if user else guest_phone,
         payload={"pricing": pricing, "reservation_minutes": site_settings.reservation_minutes},
     )
 
@@ -317,8 +317,12 @@ def handle_order_transition_side_effects(order: Order, to_status: str):
     from apps.notifications.models import NotificationChannel, NotificationEvent
     from apps.notifications.services import send_notification
 
-    recipient_phone = order.guest_phone or (order.user.phone if order.user else "")
-    recipient_email = order.guest_email or (order.user.email if order.user else "")
+    recipient_phone = order.guest_phone or (
+        order.user.phone if order.user and order.user.phone else ""
+    )
+    recipient_email = order.guest_email or (
+        order.user.email if order.user and order.user.email else ""
+    )
 
     if to_status == OrderStatus.CONFIRMED:
         # 1. Generate GST tax invoice PDF

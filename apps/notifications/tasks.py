@@ -31,14 +31,28 @@ def abandoned_bag_reminders():
     count = 0
     for bag in stale_bags:
         if bag.user and bag.user.marketing_consent:
-            send_notification(
-                event=NotificationEvent.ABANDONED_BAG,
-                recipient=bag.user.phone,
-                channel=NotificationChannel.WHATSAPP,
-                context={"name": bag.user.display_name, "bag_link": f"/bag?resume={bag.id}"},
-                user=bag.user,
-            )
-            count += 1
+            if bag.user.phone:
+                send_notification(
+                    event=NotificationEvent.ABANDONED_BAG,
+                    recipient=bag.user.phone,
+                    channel=NotificationChannel.WHATSAPP,
+                    context={"name": bag.user.display_name, "bag_link": f"/bag?resume={bag.id}"},
+                    user=bag.user,
+                )
+                count += 1
+            elif bag.user.email:
+                send_notification(
+                    event=NotificationEvent.ABANDONED_BAG,
+                    recipient=bag.user.email,
+                    channel=NotificationChannel.EMAIL,
+                    context={
+                        "subject": "Your RUPAARI bag is waiting",
+                        "body": f"Namaste {bag.user.display_name}, your selected pieces are waiting in your bag.",
+                        "bag_link": f"/bag?resume={bag.id}",
+                    },
+                    user=bag.user,
+                )
+                count += 1
 
     logger.info("Sent %d abandoned bag reminder(s).", count)
     return count
