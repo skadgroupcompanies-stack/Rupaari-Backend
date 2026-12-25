@@ -11,7 +11,22 @@ from rest_framework_simplejwt.tokens import Token
 class CookieJWTAuthentication(JWTAuthentication):
     """Extends DRF SimpleJWT to inspect both httpOnly cookies and Authorization headers."""
 
+    # Sign-in style endpoints: an old or expired token left in the browser must not block them.
+    PUBLIC_AUTH_PATHS = (
+        "/auth/otp/request",
+        "/auth/otp/verify",
+        "/auth/register",
+        "/auth/login",
+        "/auth/password/reset",
+        "/auth/google",
+        "/auth/token/refresh",
+        "/auth/logout",
+    )
+
     def authenticate(self, request: Request) -> Optional[Tuple[object, Token]]:
+        if request.path.rstrip("/").endswith(self.PUBLIC_AUTH_PATHS):
+            return None
+
         # 1. Try standard Authorization header (Bearer <token>)
         header = self.get_header(request)
         if header is not None:
