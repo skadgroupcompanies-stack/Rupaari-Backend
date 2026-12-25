@@ -114,7 +114,11 @@ def request_otp(
     if channel == "email":
         from apps.notifications.services import send_otp_email_notification
 
-        send_otp_email_notification(email=target, otp=otp_code)
+        log = send_otp_email_notification(email=target, otp=otp_code)
+        if log.status == "failed":
+            raise ValidationError(
+                {"email": "We couldn't send the code to your email. Please try again later."}
+            )
     else:
         from apps.notifications.services import send_otp_notification
 
