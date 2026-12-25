@@ -263,12 +263,13 @@ def register_with_password(
 
     if norm_phone:
         phone_owner = User.objects.filter(phone=norm_phone).first()
+        # The number is optional and not verified here, so it can never take over another account.
         if phone_owner and (not existing or phone_owner.pk != existing.pk):
-            if phone_owner.has_usable_password():
-                raise ValidationError(
-                    {"phone": "An account with this mobile number already exists. Please sign in."}
-                )
-            existing = existing or phone_owner
+            raise ValidationError(
+                {
+                    "phone": "This mobile number is already in use. Use another one or leave it empty."
+                }
+            )
 
     # Prefer Email OTP; allow Phone OTP if optional phone was provided and holds the pending OTP.
     if (
@@ -475,7 +476,7 @@ def merge_guest_to_account(user: User, guest_token: Optional[str] = None):
     try:
         from apps.orders.models import Order
 
-        if user.phone:
+        if user.phone and user.phone_verified:
             Order.objects.filter(user__isnull=True, guest_phone=user.phone).update(user=user)
         if user.email:
             Order.objects.filter(user__isnull=True, guest_email__iexact=user.email).update(
