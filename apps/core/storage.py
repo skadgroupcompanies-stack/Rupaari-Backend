@@ -59,7 +59,9 @@ class CloudinaryMediaStorage(Storage):
     @staticmethod
     def _sign(params: dict, api_secret: str) -> str:
         to_sign = "&".join(f"{k}={params[k]}" for k in sorted(params) if params[k] != "")
-        return hashlib.sha1(f"{to_sign}{api_secret}".encode("utf-8")).hexdigest()
+        return hashlib.sha1(
+            f"{to_sign}{api_secret}".encode("utf-8"), usedforsecurity=False
+        ).hexdigest()
 
     def _save(self, name: str, content) -> str:
         cloud_name, api_key, api_secret = self._creds()
