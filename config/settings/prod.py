@@ -8,6 +8,7 @@ from sentry_sdk.integrations.redis import RedisIntegration
 from .base import *
 
 DEBUG = False
+SIMPLE_JWT["AUTH_COOKIE_SECURE"] = True  # noqa: F405
 PAYMENTS_SANDBOX_MODE = env.bool("PAYMENTS_SANDBOX_MODE", default=False)
 SHIPPING_SANDBOX_MODE = env.bool("SHIPPING_SANDBOX_MODE", default=False)
 

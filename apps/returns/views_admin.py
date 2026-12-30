@@ -34,21 +34,25 @@ def _serialize_admin_return(r: ReturnRequest) -> dict:
     received_ev = next((e for e in events if e.type == "return_received"), None)
     delivered_ev = next((e for e in events if e.to_status == OrderStatus.DELIVERED), None)
 
+    order_delivered_at = delivered_ev.created_at if delivered_ev else (o.placed_at or o.created_at)
+    customer_contact = (
+        (o.user.email if o.user and o.user.email else "")
+        or o.guest_email
+        or (o.user.phone if o.user and o.user.phone else "")
+        or o.guest_phone
+    )
+    pickup_date = approved_ev.created_at + timedelta(days=2) if approved_ev else None
+
     return {
         "id": str(r.id),
         "return_no": f"RT-{o.order_no.split('-')[-1]}" if "-" in o.order_no else f"RT-{o.order_no}",
         "order_id": str(o.id),
         "order_no": o.order_no,
         "order_placed_at": o.placed_at or o.created_at,
-        "order_delivered_at": delivered_ev.created_at
-        if delivered_ev
-        else (o.placed_at or o.created_at),
+        "order_delivered_at": order_delivered_at,
         "customer_id": str(o.user_id) if o.user_id else None,
         "customer_name": addr.get("name") or (o.user.display_name if o.user else "Customer"),
-        "customer_contact": (o.user.email if o.user and o.user.email else "")
-        or o.guest_email
-        or (o.user.phone if o.user and o.user.phone else "")
-        or o.guest_phone,
+        "customer_contact": customer_contact,
         "city": addr.get("city", ""),
         "country": addr.get("country", "India"),
         "item": {
@@ -72,7 +76,7 @@ def _serialize_admin_return(r: ReturnRequest) -> dict:
         "inspection_result": r.inspection_result,
         "inspection_notes": r.inspection_notes,
         "resolution": r.resolution,
-        "pickup_date": ((approved_ev.created_at + timedelta(days=2)) if approved_ev else None),
+        "pickup_date": pickup_date,
         "picked_up_at": picked_ev.created_at if picked_ev else None,
         "received_at": received_ev.created_at if received_ev else r.inspected_at,
         "inspected_at": r.inspected_at,

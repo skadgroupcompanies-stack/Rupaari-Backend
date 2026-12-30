@@ -271,7 +271,9 @@ def test_end_to_end_addresses_wishlist_coupons_and_admin_ops():
         format="json",
     )
     assert addr_res.status_code == status.HTTP_201_CREATED
-    assert cust_client.get("/api/v1/me/addresses").data[0]["pincode"] == "394221"
+    addr_list = cust_client.get("/api/v1/me/addresses").data
+    addr_items = addr_list["results"] if isinstance(addr_list, dict) else addr_list
+    assert addr_items[0]["pincode"] == "394221"
 
     # 2. Wishlist by slug
     wish_add = cust_client.post(
