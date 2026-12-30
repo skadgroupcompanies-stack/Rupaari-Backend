@@ -1,8 +1,10 @@
 """Notification delivery services and channel providers."""
 
 import logging
+from email.utils import parseaddr
 from typing import Any, Dict, Optional
 
+import httpx
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
@@ -88,6 +90,58 @@ def send_otp_email_notification(email: str, otp: str) -> NotificationLog:
     )
 
 
+def _send_email_via_http(recipient: str, subject: str, body: str, from_email: str) -> Optional[str]:
+    """Dispatches transactional email over HTTPS (Brevo or Resend) when configured.
+
+    Returns the provider message ID if an HTTP email API was used, or None to fall back to SMTP.
+    """
+    brevo_key = getattr(settings, "BREVO_API_KEY", "")
+    resend_key = getattr(settings, "RESEND_API_KEY", "")
+    timeout = getattr(settings, "EMAIL_TIMEOUT", 15)
+
+    if brevo_key:
+        sender_name, sender_email = parseaddr(from_email)
+        sender: Dict[str, str] = {"email": sender_email or from_email.strip() or "care@rupaari.com"}
+        if sender_name:
+            sender["name"] = sender_name
+        url = "https://api.brevo.com/v3/smtp/email"
+        headers = {
+            "api-key": brevo_key,
+            "accept": "application/json",
+            "content-type": "application/json",
+        }
+        payload: Dict[str, Any] = {
+            "sender": sender,
+            "to": [{"email": recipient}],
+            "subject": subject,
+            "textContent": body,
+        }
+        id_key = "messageId"
+    elif resend_key:
+        url = "https://api.resend.com/emails"
+        headers = {
+            "Authorization": f"Bearer {resend_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "from": from_email,
+            "to": [recipient],
+            "subject": subject,
+            "text": body,
+        }
+        id_key = "id"
+    else:
+        return None
+
+    resp = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+    resp.raise_for_status()
+    try:
+        data = resp.json()
+    except ValueError:
+        return ""
+    return str(data.get(id_key, "")) if isinstance(data, dict) else ""
+
+
 def send_notification(
     event: str,
     recipient: str,
@@ -109,17 +163,22 @@ def send_notification(
         if channel == NotificationChannel.EMAIL:
             subject = context.get("subject", "Update from RUPAARI")
             body = context.get("body", "Thank you for shopping with RUPAARI.")
-            send_mail(
-                subject=subject,
-                message=body,
-                from_email=(
-                    settings.DEFAULT_FROM_EMAIL
-                    if hasattr(settings, "DEFAULT_FROM_EMAIL")
-                    else "care@rupaari.com"
-                ),
-                recipient_list=[recipient],
-                fail_silently=False,
+            from_email = (
+                settings.DEFAULT_FROM_EMAIL
+                if hasattr(settings, "DEFAULT_FROM_EMAIL")
+                else "care@rupaari.com"
             )
+            message_id = _send_email_via_http(recipient, subject, body, from_email)
+            if message_id is not None:
+                log.provider_message_id = message_id
+            else:
+                send_mail(
+                    subject=subject,
+                    message=body,
+                    from_email=from_email,
+                    recipient_list=[recipient],
+                    fail_silently=False,
+                )
             log.status = "sent"
             log.sent_at = timezone.now()
         elif channel == NotificationChannel.WHATSAPP:

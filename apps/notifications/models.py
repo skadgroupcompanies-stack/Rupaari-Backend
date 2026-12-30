@@ -19,6 +19,7 @@ class NotificationEvent(models.TextChoices):
     ORDER_SHIPPED = "order_shipped", "Order Shipped with Tracking"
     OUT_FOR_DELIVERY = "out_for_delivery", "Out For Delivery"
     DELIVERED = "delivered", "Delivered"
+    ORDER_CANCELLED = "order_cancelled", "Order Cancelled"
     CARE_GUIDE = "care_guide", "Silk Care Guide"
     REVIEW_REQUEST = "review_request", "Customer Review Request"
     ABANDONED_BAG = "abandoned_bag", "Abandoned Bag Reminder"

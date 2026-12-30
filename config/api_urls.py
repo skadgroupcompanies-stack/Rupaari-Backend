@@ -2,7 +2,11 @@
 
 from django.urls import include, path
 
+from apps.core.views import public_site_settings_view
+
 urlpatterns = [
+    # Public Store Settings
+    path("settings", public_site_settings_view, name="public-site-settings"),
     # Authentication & Accounts
     path("auth/", include("apps.accounts.urls")),
     # Customer Profile, Addresses, Wishlist, DPDP
@@ -34,4 +38,6 @@ urlpatterns = [
     path("admin/", include("apps.reports.urls_admin")),
     path("admin/", include("apps.catalog.urls_admin")),
     path("admin/", include("apps.notifications.urls_admin")),
+    path("admin/", include("apps.content.urls_admin")),
+    path("admin/", include("apps.core.urls_admin")),
 ]

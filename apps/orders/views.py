@@ -19,7 +19,7 @@ def order_list_view(request):
     """
     orders = (
         Order.objects.filter(user=request.user)
-        .prefetch_related("items__variant__product")
+        .prefetch_related("items__variant__product", "returns__item", "events")
         .order_by("-created_at")
     )
     if request.query_params.get("expand") == "1":

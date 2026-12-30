@@ -51,7 +51,13 @@ CSP_DEFAULT_SRC = ("'self'",)
 CSP_SCRIPT_SRC = ("'self'", "https://checkout.razorpay.com", "'unsafe-inline'")
 CSP_STYLE_SRC = ("'self'", "'unsafe-inline'", "https://fonts.googleapis.com")
 CSP_FONT_SRC = ("'self'", "https://fonts.gstatic.com")
-CSP_IMG_SRC = ("'self'", "data:", "https://*.amazonaws.com", "https://*.cloudfront.net")
+CSP_IMG_SRC = (
+    "'self'",
+    "data:",
+    "https://*.amazonaws.com",
+    "https://*.cloudfront.net",
+    "https://res.cloudinary.com",
+)
 CSP_CONNECT_SRC = ("'self'", "https://api.razorpay.com")
 CSP_FRAME_SRC = ("https://api.razorpay.com",)
 
@@ -65,17 +71,26 @@ if SENTRY_DSN:
         traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.1),
     )
 
-# S3 Storage for Media (if enabled)
+# Cloud Media Storage (Env-switchable: S3/R2 when USE_S3=True, else Cloudinary if configured)
 if env.bool("USE_S3", default=False):
-    DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
     AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY")
     AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME")
     AWS_S3_REGION_NAME = env("AWS_S3_REGION_NAME", default="ap-south-1")
+    AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default="") or None
     AWS_S3_CUSTOM_DOMAIN = env(
         "AWS_S3_CUSTOM_DOMAIN", default=f"{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com"
     )
     MEDIA_URL = f"https://{AWS_S3_CUSTOM_DOMAIN}/"
+    STORAGES = {
+        "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+elif CLOUDINARY_URL or (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
+    STORAGES = {
+        "default": {"BACKEND": "apps.core.storage.CloudinaryMediaStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
 
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS", default=["https://rupaari.com", "https://www.rupaari.com"]

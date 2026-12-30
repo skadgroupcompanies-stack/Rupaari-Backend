@@ -47,10 +47,11 @@ class ReturnRequestAdmin(ModelAdmin):
         count = 0
         for ret in queryset:
             if ret.status in ("approved", "in_transit", "received", "requested"):
+                staff_label = request.user.phone or request.user.email or str(request.user.id)
                 inspect_and_restock_return(
                     return_obj=ret,
                     result=InspectionResult.ACCEPTED,
-                    notes=f"Inspected & accepted by {request.user.phone}",
+                    notes=f"Inspected & accepted by {staff_label}",
                     actor=request.user,
                 )
                 count += 1

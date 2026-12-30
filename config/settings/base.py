@@ -162,11 +162,21 @@ USE_TZ = True
 # Static files
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+# Cloudinary (optional env-driven media storage when USE_S3=False)
+CLOUDINARY_URL = env("CLOUDINARY_URL", default="")
+CLOUDINARY_CLOUD_NAME = env("CLOUDINARY_CLOUD_NAME", default="")
+CLOUDINARY_API_KEY = env("CLOUDINARY_API_KEY", default="")
+CLOUDINARY_API_SECRET = env("CLOUDINARY_API_SECRET", default="")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -309,6 +319,8 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=15)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="RUPAARI <care@rupaari.com>")
 SERVER_EMAIL = env("SERVER_EMAIL", default="RUPAARI Alerts <alerts@rupaari.com>")
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
 
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 FRONTEND_REVALIDATE_SECRET = env(

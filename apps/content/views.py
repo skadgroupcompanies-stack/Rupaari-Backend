@@ -3,14 +3,19 @@
 import logging
 
 from rest_framework import permissions, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
+from apps.catalog.views_admin import IsCatalogueStaff
 from apps.content.models import (
     CraftPage,
     HomePage,
     JournalPostPage,
     PolicyPage,
+    SiteContentOverride,
+    SiteMediaAsset,
     StoryPage,
 )
 
@@ -161,4 +166,90 @@ def journal_detail_view(request, slug):
             "body": str(post.body),
             "cover_image": post.cover_image.file.url if post.cover_image else None,
         }
+    )
+
+
+def _clean_site_media(raw: dict) -> dict:
+    """Strips disallowed slots (e.g. favicon) and returns a safe JSON dict."""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(k): v
+        for k, v in raw.items()
+        if str(k).lower() not in ("favicon", "icon") and isinstance(v, dict)
+    }
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def site_content_public_view(request):
+    """GET /api/v1/content/site"""
+    obj = SiteContentOverride.get_solo()
+    return Response(
+        {
+            "media": _clean_site_media(obj.media or {}),
+            "text": obj.text or {},
+            "updated_at": obj.updated_at,
+        }
+    )
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsCatalogueStaff])
+@parser_classes([JSONParser])
+def admin_site_content_view(request):
+    """GET / PUT /api/v1/admin/site"""
+    obj = SiteContentOverride.get_solo()
+    if request.method == "PUT":
+        media = request.data.get("media", {})
+        text = request.data.get("text", {})
+        if not isinstance(media, dict) or not isinstance(text, dict):
+            raise ValidationError({"detail": "media and text must be objects."})
+        obj.media = _clean_site_media(media)
+        obj.text = {str(k): str(v) for k, v in text.items()}
+        obj.save()
+    return Response(
+        {
+            "media": _clean_site_media(obj.media or {}),
+            "text": obj.text or {},
+            "updated_at": obj.updated_at,
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsCatalogueStaff])
+@parser_classes([MultiPartParser, FormParser])
+def admin_site_media_upload_view(request):
+    """POST /api/v1/admin/site/media — multipart upload for site images & videos (no favicon)."""
+    f = request.FILES.get("file")
+    kind = (request.data.get("media_type") or "image").strip().lower()
+    if kind not in ("image", "video"):
+        raise ValidationError({"media_type": "Only image or video uploads are supported."})
+    if not f:
+        raise ValidationError({"file": "Choose a file to upload."})
+    ctype = (f.content_type or "").lower()
+    if kind == "video":
+        if not ctype.startswith("video/"):
+            raise ValidationError({"file": "Choose an MP4 or WebM video file."})
+        if f.size > 80 * 1024 * 1024:
+            raise ValidationError({"file": "Video must be under 80 MB."})
+    else:
+        if not ctype.startswith("image/"):
+            raise ValidationError({"file": "Choose an image file."})
+        if f.size > 8 * 1024 * 1024:
+            raise ValidationError({"file": "Image must be under 8 MB."})
+
+    asset = SiteMediaAsset.objects.create(
+        slot_key=str(request.data.get("slot_key") or "")[:255],
+        media_type=kind,
+        file=f,
+    )
+    return Response(
+        {
+            "id": asset.id,
+            "url": request.build_absolute_uri(asset.file.url),
+            "media_type": asset.media_type,
+        },
+        status=status.HTTP_201_CREATED,
     )

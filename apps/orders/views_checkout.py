@@ -211,24 +211,44 @@ def checkout_cod_otp_view(request):
     if not (is_dev_or_test and otp in ("123456", "999999")):
         from apps.accounts.services import _otp_hash, normalize_phone
 
+        raw_email = (
+            (
+                (order.user.email if order.user and order.user.email else "")
+                or order.guest_email
+                or (order.shipping_address or {}).get("email", "")
+            )
+            .strip()
+            .lower()
+        )
         raw_phone = (
             order.guest_phone
             or (order.user.phone if order.user and order.user.phone else "")
             or (order.shipping_address or {}).get("phone", "")
         )
-        try:
-            phone = normalize_phone(raw_phone)
-        except Exception:
-            return Response(
-                {
-                    "code": "invalid_phone",
-                    "message": "Order phone number is invalid for COD verification.",
-                    "details": None,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        record = cache.get(f"otp_code:{phone}")
-        if not record or not hmac.compare_digest(_otp_hash(phone, otp), record.get("hash", "")):
+
+        verified = False
+        if raw_email:
+            email_rec = cache.get(f"otp_code:{raw_email}")
+            if email_rec and hmac.compare_digest(
+                _otp_hash(raw_email, otp), email_rec.get("hash", "")
+            ):
+                cache.delete(f"otp_code:{raw_email}")
+                verified = True
+
+        if not verified and raw_phone:
+            try:
+                phone = normalize_phone(raw_phone)
+            except Exception:
+                phone = ""
+            if phone:
+                phone_rec = cache.get(f"otp_code:{phone}")
+                if phone_rec and hmac.compare_digest(
+                    _otp_hash(phone, otp), phone_rec.get("hash", "")
+                ):
+                    cache.delete(f"otp_code:{phone}")
+                    verified = True
+
+        if not verified:
             return Response(
                 {
                     "code": "invalid_otp",
@@ -237,7 +257,6 @@ def checkout_cod_otp_view(request):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        cache.delete(f"otp_code:{phone}")
 
     # Apply COD handling fee if not already applied
     if order.cod_fee == 0 and site_settings.cod_fee_paise > 0:
@@ -247,13 +266,20 @@ def checkout_cod_otp_view(request):
     order.payment_status = PaymentStatus.COD_PENDING
     order.save(update_fields=["cod_fee", "total", "payment_status"])
 
+    actor_label = (
+        order.guest_phone
+        or order.guest_email
+        or (order.user.email if order.user and order.user.email else "")
+        or "COD Shopper"
+    )
+
     # Respect strict state machine: DRAFT -> PENDING_PAYMENT -> CONFIRMED
     if order.status == OrderStatus.DRAFT:
         transition_order_status(
             order=order,
             to_status=OrderStatus.PENDING_PAYMENT,
             actor_type="customer",
-            actor=order.guest_phone or "COD Shopper",
+            actor=actor_label,
             payload={"payment_method": "cod"},
         )
 
@@ -261,7 +287,7 @@ def checkout_cod_otp_view(request):
         order=order,
         to_status=OrderStatus.CONFIRMED,
         actor_type="customer",
-        actor=order.guest_phone or "COD Shopper",
+        actor=actor_label,
         payload={"payment_method": "cod"},
     )
 

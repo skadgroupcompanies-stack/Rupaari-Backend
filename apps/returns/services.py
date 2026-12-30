@@ -107,7 +107,7 @@ def approve_return(return_obj: ReturnRequest, actor=None) -> ReturnRequest:
         order=return_obj.order,
         to_status=OrderStatus.RETURN_APPROVED,
         actor_type="staff",
-        actor=getattr(actor, "phone", "staff"),
+        actor=getattr(actor, "phone", None) or getattr(actor, "email", None) or "staff",
         payload={"return_id": str(return_obj.id)},
     )
     return return_obj

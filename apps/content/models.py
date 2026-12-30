@@ -148,3 +148,37 @@ class PolicyPage(Page):
     content_panels = Page.content_panels + [
         FieldPanel("body"),
     ]
+
+
+class SiteContentOverride(models.Model):
+    """Global storefront text, picture, and video overrides edited from /admin/site."""
+
+    singleton_id = models.IntegerField(default=1, unique=True, editable=False)
+    media = models.JSONField(default=dict, blank=True)
+    text = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Site Content Override"
+        verbose_name_plural = "Site Content Overrides"
+
+    @classmethod
+    def get_solo(cls) -> "SiteContentOverride":
+        obj, _ = cls.objects.get_or_create(singleton_id=1)
+        return obj
+
+    def save(self, *args, **kwargs):
+        self.singleton_id = 1
+        super().save(*args, **kwargs)
+
+
+class SiteMediaAsset(models.Model):
+    """Uploaded image or video stored in cloud media storage for SiteContentOverride."""
+
+    slot_key = models.CharField(max_length=255, blank=True)
+    media_type = models.CharField(max_length=20, default="image")  # image | video
+    file = models.FileField(upload_to="content/site/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from apps.orders.models import Order, OrderEvent, OrderItem
+from apps.returns.serializers import ReturnRequestDetailSerializer
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -62,6 +63,7 @@ class OrderListSerializer(serializers.ModelSerializer):
 class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     events = OrderEventSerializer(many=True, read_only=True)
+    returns = ReturnRequestDetailSerializer(many=True, read_only=True)
     total_in_rupees = serializers.FloatField(read_only=True)
     invoice_number = serializers.SerializerMethodField()
 
@@ -84,10 +86,13 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "billing_address",
             "gift_wrap",
             "notes",
+            "cancelled_at",
+            "cancellation_reason",
             "placed_at",
             "created_at",
             "items",
             "events",
+            "returns",
             "invoice_number",
         ]
 

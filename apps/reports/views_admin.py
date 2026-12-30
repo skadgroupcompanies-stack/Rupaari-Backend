@@ -1,13 +1,18 @@
 """Custom back-office admin APIs for staff."""
 
 import secrets
+from datetime import timedelta
 
+from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from apps.accounts.roles import staff_role
 from apps.orders.models import Order, OrderStatus
-from apps.reports.services import get_dashboard_summary
+from apps.reports.services import export_sales_csv, get_dashboard_summary, get_date_range_report
 from apps.shipping.services import create_order_shipment
 
 
@@ -22,6 +27,46 @@ def admin_dashboard_view(request):
     """GET /api/v1/admin/dashboard"""
     metrics = get_dashboard_summary()
     return Response(metrics)
+
+
+def _parse_range(request):
+    today = timezone.localdate()
+    raw_from = request.query_params.get("from", "")
+    raw_to = request.query_params.get("to", "")
+    start = parse_date(raw_from) or (today - timedelta(days=29))
+    end = parse_date(raw_to) or today
+    if start > end:
+        start, end = end, start
+    return start, end
+
+
+@api_view(["GET"])
+@permission_classes([IsStaffUser])
+def admin_reports_view(request):
+    """GET /api/v1/admin/reports?from=YYYY-MM-DD&to=YYYY-MM-DD"""
+    if staff_role(request.user) not in ("owner", "manager", "finance"):
+        return Response(
+            {"message": "Only Owner, Manager or Finance can view reports."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    start, end = _parse_range(request)
+    return Response(get_date_range_report(start, end))
+
+
+@api_view(["GET"])
+@permission_classes([IsStaffUser])
+def admin_reports_export_view(request):
+    """GET /api/v1/admin/reports/export?from=YYYY-MM-DD&to=YYYY-MM-DD"""
+    if staff_role(request.user) not in ("owner", "manager", "finance"):
+        return Response(
+            {"message": "Only Owner, Manager or Finance can export reports."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    start, end = _parse_range(request)
+    csv_data = export_sales_csv(start, end)
+    resp = HttpResponse(csv_data, content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="sales-{start}_to_{end}.csv"'
+    return resp
 
 
 @api_view(["POST"])

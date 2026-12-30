@@ -11,9 +11,10 @@ class ConsultationBookingAdmin(ModelAdmin):
     list_display = [
         "customer_name",
         "phone",
+        "email",
         "occasion",
-        "budget_range",
         "preferred_slot",
+        "slot_label",
         "channel",
         "status",
         "assigned_stylist",

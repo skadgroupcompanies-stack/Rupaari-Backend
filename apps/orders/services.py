@@ -375,6 +375,34 @@ def handle_order_transition_side_effects(order: Order, to_status: str):
                 user=order.user,
             )
 
+    elif to_status == OrderStatus.CANCELLED:
+        reason = order.cancellation_reason or "Order cancelled"
+        if recipient_email:
+            send_notification(
+                event=NotificationEvent.ORDER_CANCELLED,
+                recipient=recipient_email,
+                channel=NotificationChannel.EMAIL,
+                context={
+                    "order_no": order.order_no,
+                    "reason": reason,
+                    "subject": f"Your RUPAARI Order {order.order_no} has been Cancelled",
+                    "body": (
+                        f"Your RUPAARI order {order.order_no} has been cancelled.\n"
+                        f"Reason: {reason}\n\n"
+                        "If you paid online, your refund has been initiated and will reflect in 5–7 business days."
+                    ),
+                },
+                user=order.user,
+            )
+        if recipient_phone:
+            send_notification(
+                event=NotificationEvent.ORDER_CANCELLED,
+                recipient=recipient_phone,
+                channel=NotificationChannel.WHATSAPP,
+                context={"order_no": order.order_no, "reason": reason},
+                user=order.user,
+            )
+
 
 def generate_invoice_for_order(order: Order) -> Invoice:
     """Creates a sequential GST tax invoice per fiscal year (April–March)."""

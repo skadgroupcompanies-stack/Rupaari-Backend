@@ -20,12 +20,20 @@ class ConsultationBooking(BaseModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
     customer_name = models.CharField(max_length=255)
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(max_length=20, blank=True, default="")
     email = models.EmailField(blank=True)
-    preferred_slot = models.DateTimeField(help_text="Preferred appointment date and time")
+    preferred_slot = models.DateTimeField(
+        null=True, blank=True, help_text="Preferred appointment date and time"
+    )
+    slot_label = models.CharField(max_length=64, blank=True, default="")
     channel = models.CharField(
         max_length=32,
-        choices=[("whatsapp_video", "WhatsApp Video"), ("google_meet", "Google Meet")],
+        choices=[
+            ("whatsapp_video", "WhatsApp Video"),
+            ("google_meet", "Google Meet"),
+            ("phone_call", "Phone Call"),
+            ("studio_visit", "Visit the Studio"),
+        ],
         default="whatsapp_video",
     )
     occasion = models.CharField(
