@@ -1,5 +1,7 @@
 """Customer profile, addresses, wishlist, and DPDP views."""
 
+import uuid
+
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, permission_classes
@@ -7,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.catalog.models import Product
-from apps.customers.models import Address, Wishlist
+from apps.customers.models import Address, ConsentRecord, Wishlist
 from apps.customers.serializers import (
     AddressSerializer,
     CustomerProfileSerializer,
@@ -17,15 +19,31 @@ from apps.customers.serializers import (
 from apps.customers.services import export_customer_data, request_dpdp_deletion
 
 
+def _find_product(ref: str) -> Product:
+    try:
+        uid = uuid.UUID(str(ref))
+        return get_object_or_404(Product, id=uid)
+    except ValueError:
+        return get_object_or_404(Product, slug=ref)
+
+
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def me_profile_view(request):
     """GET /api/v1/me and PATCH /api/v1/me"""
     user = request.user
     if request.method == "PATCH":
+        prev_consent = user.marketing_consent
         serializer = CustomerProfileSerializer(user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if user.marketing_consent != prev_consent:
+            ConsentRecord.objects.create(
+                user=user,
+                purpose="marketing_email",
+                granted=user.marketing_consent,
+                source="account_profile",
+            )
         return Response(serializer.data)
 
     serializer = CustomerProfileSerializer(user)
@@ -55,13 +73,17 @@ class AddressViewSet(viewsets.ModelViewSet):
 def wishlist_list_add_view(request):
     """GET /api/v1/me/wishlist (list) and POST /api/v1/me/wishlist (add)"""
     if request.method == "POST":
-        product_id = request.data.get("product_id") or request.data.get("product")
-        if not product_id:
+        product_ref = (
+            request.data.get("product_id")
+            or request.data.get("product_slug")
+            or request.data.get("product")
+        )
+        if not product_ref:
             return Response(
                 {"code": "invalid_input", "message": "product_id is required.", "details": None},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        product = get_object_or_404(Product, id=product_id)
+        product = _find_product(str(product_ref))
         item, created = Wishlist.objects.get_or_create(user=request.user, product=product)
         return Response(
             WishlistSerializer(item).data,
@@ -74,9 +96,15 @@ def wishlist_list_add_view(request):
 
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
-def wishlist_remove_view(request, product_id):
-    """DELETE /api/v1/me/wishlist/{product_id}"""
-    deleted_count, _ = Wishlist.objects.filter(user=request.user, product_id=product_id).delete()
+def wishlist_remove_view(request, product_ref):
+    """DELETE /api/v1/me/wishlist/{product_id_or_slug}"""
+    try:
+        uid = uuid.UUID(str(product_ref))
+        deleted_count, _ = Wishlist.objects.filter(user=request.user, product_id=uid).delete()
+    except ValueError:
+        deleted_count, _ = Wishlist.objects.filter(
+            user=request.user, product__slug=product_ref
+        ).delete()
     if deleted_count > 0:
         return Response({"status": "removed"}, status=status.HTTP_200_OK)
     return Response(

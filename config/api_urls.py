@@ -32,12 +32,20 @@ urlpatterns = [
     # Marketing, Newsletter, Consultations, Contact
     path("", include("apps.notifications.urls")),
     path("consultations", include("apps.consultations.urls")),
+    # Pricing & Coupons
+    path("", include("apps.pricing.urls")),
     # Headless CMS Content & Journal
     path("content/", include("apps.content.urls")),
     # Back-office Staff Custom APIs
     path("admin/", include("apps.reports.urls_admin")),
     path("admin/", include("apps.catalog.urls_admin")),
+    path("admin/", include("apps.inventory.urls_admin")),
+    path("admin/", include("apps.orders.urls_admin")),
+    path("admin/", include("apps.returns.urls_admin")),
+    path("admin/", include("apps.customers.urls_admin")),
+    path("admin/", include("apps.pricing.urls_admin")),
     path("admin/", include("apps.notifications.urls_admin")),
+    path("admin/", include("apps.consultations.urls_admin")),
     path("admin/", include("apps.content.urls_admin")),
     path("admin/", include("apps.core.urls_admin")),
 ]

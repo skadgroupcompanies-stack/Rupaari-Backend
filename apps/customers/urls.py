@@ -18,7 +18,7 @@ router.register("addresses", AddressViewSet, basename="customer-address")
 urlpatterns = [
     path("", me_profile_view, name="me-profile"),
     path("wishlist", wishlist_list_add_view, name="me-wishlist-list-add"),
-    path("wishlist/<uuid:product_id>", wishlist_remove_view, name="me-wishlist-remove"),
+    path("wishlist/<str:product_ref>", wishlist_remove_view, name="me-wishlist-remove"),
     path("data-export", data_export_view, name="me-data-export"),
     path("delete-request", delete_request_view, name="me-delete-request"),
     path("", include(router.urls)),

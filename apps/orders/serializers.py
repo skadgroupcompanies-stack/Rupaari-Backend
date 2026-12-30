@@ -11,6 +11,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
     product_slug = serializers.CharField(source="variant.product.slug", read_only=True)
     color_name = serializers.CharField(source="variant.color_name", read_only=True)
     size = serializers.CharField(source="variant.size", read_only=True)
+    stock_model = serializers.CharField(source="variant.product.stock_model", read_only=True)
 
     class Meta:
         model = OrderItem
@@ -25,6 +26,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "product_slug",
             "color_name",
             "size",
+            "stock_model",
             "image_snapshot",
             "gift_wrap",
             "gift_message",
@@ -37,7 +39,16 @@ class OrderItemSerializer(serializers.ModelSerializer):
 class OrderEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderEvent
-        fields = ["id", "type", "from_status", "to_status", "actor_type", "payload", "created_at"]
+        fields = [
+            "id",
+            "type",
+            "from_status",
+            "to_status",
+            "actor_type",
+            "actor",
+            "payload",
+            "created_at",
+        ]
 
 
 class OrderListSerializer(serializers.ModelSerializer):

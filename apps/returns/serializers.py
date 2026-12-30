@@ -37,8 +37,11 @@ class ReturnRequestDetailSerializer(serializers.ModelSerializer):
             "photos",
             "status",
             "inspection_result",
+            "inspection_notes",
+            "inspected_at",
             "resolution",
             "created_at",
+            "updated_at",
             "resolved_at",
         ]
 

@@ -20,16 +20,23 @@ logger = logging.getLogger(__name__)
 def get_dashboard_summary() -> Dict[str, Any]:
     """Generates the back-office dashboard summary metrics."""
     today = timezone.now().date()
-    today_orders = Order.objects.filter(created_at__date=today)
 
-    # 1. Today's sales
-    confirmed_today = today_orders.filter(
-        status__in=[
-            OrderStatus.CONFIRMED,
-            OrderStatus.PACKED,
-            OrderStatus.SHIPPED,
-            OrderStatus.DELIVERED,
-        ]
+    # 1. Today's sales (local date in IST)
+    today_local = timezone.localdate()
+    live_statuses = [
+        OrderStatus.CONFIRMED,
+        OrderStatus.PACKED,
+        OrderStatus.SHIPPED,
+        OrderStatus.OUT_FOR_DELIVERY,
+        OrderStatus.DELIVERED,
+        OrderStatus.CLOSED,
+        OrderStatus.RETURN_REQUESTED,
+        OrderStatus.RETURN_APPROVED,
+        OrderStatus.RETURN_REJECTED,
+    ]
+    confirmed_today = Order.objects.filter(
+        created_at__date=today_local,
+        status__in=live_statuses,
     )
     sales_paise = confirmed_today.aggregate(total=Sum("total"))["total"] or 0
     orders_count = confirmed_today.count()
@@ -37,33 +44,45 @@ def get_dashboard_summary() -> Dict[str, Any]:
 
     # 2. Operational queues
     to_pack_count = Order.objects.filter(status=OrderStatus.CONFIRMED).count()
-    in_transit_count = Order.objects.filter(status=OrderStatus.SHIPPED).count()
-    returns_pending_count = ReturnRequest.objects.filter(status="requested").count()
+    in_transit_count = Order.objects.filter(
+        status__in=[OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY]
+    ).count()
+    returns_pending_count = ReturnRequest.objects.exclude(
+        status__in=[ReturnStatus.RESOLVED, ReturnStatus.REJECTED]
+    ).count()
 
     # 3. Low stock count
     low_stock_count = Inventory.objects.filter(
         on_hand__lte=F("reserved") + F("reorder_level")
     ).count()
 
-    # 4. Payment failures today
+    # 4. Payment failures today & 30d cancelled & messages/consultations
     payment_failures_today = Payment.objects.filter(
         created_at__date=today, status=PaymentRecordStatus.FAILED
     ).count()
+    cancelled_30d_count = Order.objects.filter(
+        status=OrderStatus.CANCELLED,
+        created_at__date__gte=today_local - timedelta(days=29),
+    ).count()
 
-    # 5. Top 5 selling sarees
-    top_items = (
-        OrderItem.objects.filter(
-            order__status__in=[
-                OrderStatus.CONFIRMED,
-                OrderStatus.PACKED,
-                OrderStatus.SHIPPED,
-                OrderStatus.DELIVERED,
-            ]
-        )
+    from apps.catalog.models import Product, ProductStatus
+    from apps.consultations.models import ConsultationBooking, ConsultationStatus
+    from apps.notifications.models import ContactMessage, ContactStatus
+
+    draft_products_count = Product.objects.filter(status=ProductStatus.DRAFT).count()
+    new_messages_count = ContactMessage.objects.filter(status=ContactStatus.NEW).count()
+    pending_consultations_count = ConsultationBooking.objects.filter(
+        status=ConsultationStatus.PENDING
+    ).count()
+
+    # 5. Top 5 selling products by revenue & last 30 days series
+    top_items = list(
+        OrderItem.objects.filter(order__status__in=live_statuses)
         .values("title_snapshot", "sku")
-        .annotate(total_qty=Sum("qty"))
-        .order_by("-total_qty")[:5]
+        .annotate(total_qty=Sum("qty"), total_rev=Sum(F("unit_price") * F("qty")))
+        .order_by("-total_rev", "-total_qty")[:5]
     )
+    range_report = get_date_range_report(today_local - timedelta(days=29), today_local)
 
     return {
         "today_sales_paise": sales_paise,
@@ -74,8 +93,14 @@ def get_dashboard_summary() -> Dict[str, Any]:
         "in_transit_count": in_transit_count,
         "returns_pending_count": returns_pending_count,
         "low_stock_count": low_stock_count,
+        "cancelled_30d_count": cancelled_30d_count,
+        "draft_products_count": draft_products_count,
+        "new_messages_count": new_messages_count,
+        "pending_consultations_count": pending_consultations_count,
         "payment_failures_today": payment_failures_today,
-        "top_selling_sarees": list(top_items),
+        "top_selling_sarees": top_items,
+        "sales_30d": range_report["daily"],
+        "total_30d_paise": range_report["revenue_paise"],
         "generated_at": timezone.now().isoformat(),
     }
 
@@ -242,12 +267,22 @@ def get_date_range_report(start_date: date, end_date: date) -> Dict[str, Any]:
     taxable_paise = sum(max(0, o.total - o.tax) for o in live_orders)
 
     # COD breakdown
-    cod_orders = [o for o in live_orders if o.payment_status == PaymentStatus.COD_PENDING]
+    cod_orders = [
+        o
+        for o in live_orders
+        if o.payment_status in (PaymentStatus.COD_PENDING, PaymentStatus.COD_COLLECTED)
+    ]
     cod_collected_paise = sum(
-        o.total for o in cod_orders if o.status in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
+        o.total
+        for o in cod_orders
+        if o.payment_status == PaymentStatus.COD_COLLECTED
+        or o.status in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
     )
     cod_pending_paise = sum(
-        o.total for o in cod_orders if o.status not in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
+        o.total
+        for o in cod_orders
+        if o.payment_status != PaymentStatus.COD_COLLECTED
+        and o.status not in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
     )
 
     def _top(d: Dict[str, int], limit: int = 12, rupees: bool = True):

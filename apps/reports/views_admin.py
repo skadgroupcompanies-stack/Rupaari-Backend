@@ -10,9 +10,11 @@ from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.accounts.roles import staff_role
+from apps.accounts.roles import FULFILMENT_ROLES, staff_role
 from apps.orders.models import Order, OrderStatus
+from apps.orders.services import transition_order_status
 from apps.reports.services import export_sales_csv, get_dashboard_summary, get_date_range_report
+from apps.shipping.models import ShipmentStatus
 from apps.shipping.services import create_order_shipment
 
 
@@ -73,8 +75,14 @@ def admin_reports_export_view(request):
 @permission_classes([IsStaffUser])
 def admin_bulk_shipments_view(request):
     """POST /api/v1/admin/shipments/bulk
-    Generates AWBs and shipping labels for all orders currently in PACKED state.
+    Generates AWBs and shipping labels for orders currently in PACKED state and marks them shipped.
     """
+    if staff_role(request.user) not in FULFILMENT_ROLES:
+        return Response(
+            {"message": "Only Owner, Manager or Operations can create shipments."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    courier = str(request.data.get("courier") or "").strip()
     order_ids = request.data.get("order_ids")
     if order_ids:
         packed_orders = Order.objects.filter(id__in=order_ids, status=OrderStatus.PACKED)
@@ -84,8 +92,21 @@ def admin_bulk_shipments_view(request):
     created_shipments = []
     for order in packed_orders:
         shipment = create_order_shipment(order, actor=request.user)
+        if courier:
+            shipment.courier = courier
+        shipment.status = ShipmentStatus.IN_TRANSIT
+        shipment.pickup_at = timezone.now()
+        shipment.save(update_fields=["courier", "status", "pickup_at", "updated_at"])
+        transition_order_status(
+            order=order,
+            to_status=OrderStatus.SHIPPED,
+            actor_type="staff",
+            actor=request.user.display_name,
+            payload={"courier": shipment.courier, "tracking": shipment.awb},
+        )
         created_shipments.append(
             {
+                "order_id": str(order.id),
                 "order_no": order.order_no,
                 "awb": shipment.awb,
                 "courier": shipment.courier,

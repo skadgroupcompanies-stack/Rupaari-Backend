@@ -134,6 +134,10 @@ def _send_email_via_http(recipient: str, subject: str, body: str, from_email: st
         return None
 
     resp = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+    if getattr(resp, "is_error", False):
+        raise RuntimeError(
+            f"Email API error {getattr(resp, 'status_code', '')}: {getattr(resp, 'text', '')}"
+        )
     resp.raise_for_status()
     try:
         data = resp.json()

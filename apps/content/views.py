@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from apps.catalog.views_admin import IsCatalogueStaff
+from apps.accounts.roles import CONTENT_ROLES, staff_role
 from apps.content.models import (
     CraftPage,
     HomePage,
@@ -194,8 +194,13 @@ def site_content_public_view(request):
     )
 
 
+class _IsContentStaff(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return staff_role(request.user) in CONTENT_ROLES
+
+
 @api_view(["GET", "PUT"])
-@permission_classes([IsCatalogueStaff])
+@permission_classes([_IsContentStaff])
 @parser_classes([JSONParser])
 def admin_site_content_view(request):
     """GET / PUT /api/v1/admin/site"""
@@ -218,7 +223,7 @@ def admin_site_content_view(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsCatalogueStaff])
+@permission_classes([_IsContentStaff])
 @parser_classes([MultiPartParser, FormParser])
 def admin_site_media_upload_view(request):
     """POST /api/v1/admin/site/media — multipart upload for site images & videos (no favicon)."""

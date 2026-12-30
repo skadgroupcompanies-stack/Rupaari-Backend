@@ -97,7 +97,7 @@ def order_invoice_view(request, order_id):
         <p><em>Rediscover Yourself — Premium South Indian Silk Sarees</em></p>
         <hr style="border: 1px solid #B08A4E;"/>
         <h3>TAX INVOICE: {escape(invoice.invoice_number)}</h3>
-        <p>Order No: {escape(order.order_no)} | Date: {invoice.issued_at.strftime('%d-%m-%Y')}</p>
+        <p>Order No: {escape(order.order_no)} | Date: {invoice.issued_at.strftime("%d-%m-%Y")}</p>
         <p>Customer: {customer_name} ({customer_phone})</p>
         <p>Total Paid: ₹{order.total / 100:,.2f}</p>
       </body>
@@ -131,7 +131,7 @@ def order_track_view(request):
 
     order = (
         Order.objects.filter(order_no=order_no)
-        .prefetch_related("items", "events", "shipments")
+        .prefetch_related("items__variant__product", "returns__item", "events", "shipments")
         .first()
     )
 

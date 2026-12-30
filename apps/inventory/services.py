@@ -160,6 +160,29 @@ def restock_return(
 
 
 @transaction.atomic
+def receive_stock(*, variant_id: str, qty: int, reason: str, actor) -> Inventory:
+    """Records incoming inventory pieces and writes a RECEIVE movement."""
+    if qty <= 0:
+        raise ValueError("Quantity received must be at least 1.")
+
+    inv = Inventory.objects.select_for_update().get(variant_id=variant_id)
+    inv.on_hand = F("on_hand") + qty
+    inv.save(update_fields=["on_hand", "updated_at"])
+    inv.refresh_from_db()
+
+    StockMovement.objects.create(
+        variant_id=variant_id,
+        type=MovementType.RECEIVE,
+        qty=qty,
+        ref_type="manual_receive",
+        ref_id=str(inv.id),
+        actor=actor,
+        note=(reason or "").strip() or "Stock received",
+    )
+    return inv
+
+
+@transaction.atomic
 def adjust_inventory(*, variant_id: str, new_on_hand: int, reason: str, actor) -> Inventory:
     """Manually adjusts inventory count with mandatory audit reason."""
     if not reason or not reason.strip():
