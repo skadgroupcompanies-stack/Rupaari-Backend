@@ -427,9 +427,6 @@ def admin_order_deliver_view(request, order_ref: str):
     """POST /api/v1/admin/orders/{ref}/deliver"""
     o = _find_order(order_ref)
     now = timezone.now()
-    if o.payment_status == PaymentStatus.COD_PENDING:
-        o.payment_status = PaymentStatus.COD_COLLECTED
-        o.save(update_fields=["payment_status", "updated_at"])
     o.shipments.update(status=ShipmentStatus.DELIVERED, delivered_at=now)
     transition_order_status(
         order=o,

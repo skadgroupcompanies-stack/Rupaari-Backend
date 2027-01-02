@@ -268,20 +268,18 @@ def get_date_range_report(start_date: date, end_date: date) -> Dict[str, Any]:
 
     # COD breakdown
     cod_orders = [
-        o
-        for o in live_orders
-        if o.payment_status in (PaymentStatus.COD_PENDING, PaymentStatus.COD_COLLECTED)
+        o for o in live_orders if o.payment_status in (PaymentStatus.COD_PENDING, "cod_collected")
     ]
     cod_collected_paise = sum(
         o.total
         for o in cod_orders
-        if o.payment_status == PaymentStatus.COD_COLLECTED
+        if o.payment_status == "cod_collected"
         or o.status in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
     )
     cod_pending_paise = sum(
         o.total
         for o in cod_orders
-        if o.payment_status != PaymentStatus.COD_COLLECTED
+        if o.payment_status != "cod_collected"
         and o.status not in (OrderStatus.DELIVERED, OrderStatus.CLOSED)
     )
 
