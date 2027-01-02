@@ -117,8 +117,7 @@ def order_invoice_view(request, order_id):
 
     items = list(order.items.all())
     units = sum(it.qty for it in items)
-    rows_html = "".join(
-        f"""
+    rows_html = "".join(f"""
         <tr>
           <td>
             <b>{escape(it.title_snapshot)}</b><br>
@@ -128,9 +127,7 @@ def order_invoice_view(request, order_id):
           <td class="r">{fmt_inr(it.unit_price)}</td>
           <td class="r">{fmt_inr(it.unit_price * it.qty)}</td>
         </tr>
-        """
-        for it in items
-    )
+        """ for it in items)
 
     placed_dt = dj_tz.localtime(order.placed_at or order.created_at).strftime("%d %b %Y")
     issued_dt = dj_tz.localtime(invoice.issued_at).strftime("%d %b %Y")
